@@ -51,7 +51,10 @@ async function getTitle(label) {
 
 export async function onRequestGet(context) {
   const { params, request, env } = context;
-  const slug = params && params.slug ? String(params.slug) : '';
+  const rawSlug = params && params.slug ? String(params.slug) : '';
+  // Cloudflare Pages Functions의 경로 값은 한글 slug가 퍼센트 인코딩된 채로 들어온다.
+  let slug = rawSlug;
+  try { slug = decodeURIComponent(rawSlug); } catch { /* 잘못된 인코딩은 그대로 둔다 */ }
   if (!slug) return json(404, { ok: false, slug, error: 'unknown_slug' });
   const origin = new URL(request.url).origin;
   let index = null;
