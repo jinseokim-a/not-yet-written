@@ -50,7 +50,7 @@ app/
 │  └─ smoke.mjs                     배포/로컬 스모크(14항목)
 ├─ functions/api/wiki-check/[slug].js   Cloudflare Pages Function(정적 배포본의 준비 시점 재확인)
 ├─ .github/workflows/weekly-refresh.yml 평일 15분 크론 갱신 + 정적 export + Pages 배포 템플릿
-├─ tests/                           core·fixture·genrank·wikimedia·refresh·render + index.js (180 테스트, 2차 개선 시점)
+├─ tests/                           core·fixture·genrank·wikimedia·refresh·render + index.js (185 테스트, 4차 개선 시점)
 └─ dist/                            예시 스냅샷으로 만든 정적 배포본(생성물, .gitignore)
 ```
 
@@ -80,7 +80,7 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 
 | 검증 | 명령 | 결과 |
 |---|---|---|
-| 단위·계약·배치·렌더·HTTP | `node --test tests/index.js` | **180 / 180 통과**, 실패 0 (suites 24) — 2차 개선 시점(2026-12-28). 기존 171 + 새 9 |
+| 단위·계약·배치·렌더·HTTP | `node --test tests/index.js` | **185 / 185 통과**, 실패 0 — 4차 개선 시점(2026-12-29). 기존 180 + 새 5 |
 | 브라우저 E2E (Playwright Chromium 159) | `python3 qa/qa_e2e.py` | **49 / 49 통과**, 실패 0 — 375×812·1440×900·320/375/390/430 가로 넘침 0·JS 끔 포함 |
 | 동적 서버 스모크 | `node scripts/smoke.mjs http://localhost:8787` | 14 / 14 통과 |
 | 정적 배포본 스모크 | `python3 -m http.server 8788 -d dist` + `node scripts/smoke.mjs http://localhost:8788` | 14 / 14 통과 (파일 약 410개, 3.7MB) |

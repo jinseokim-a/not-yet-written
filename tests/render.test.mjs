@@ -8,8 +8,9 @@ import { FIELDS } from '../config/fields.mjs';
 import { THRESHOLDS } from '../config/thresholds.mjs';
 import { isBlankStatus } from '../src/core/match.mjs';
 import {
-  blankNamesForField, fieldLedger, pickEvidenceSources, snapshotLedger, sourceDomainCounts, sourceHostCounts, sourceTypeCounts,
+  blankNamesForField, documentedPeers, fieldLedger, pickEvidenceSources, snapshotLedger, sourceDomainCounts, sourceHostCounts, sourceTypeCounts,
 } from '../src/core/evidence.mjs';
+import { PERSONAS, WORKFLOW_NOTE, blankAxisTerms } from '../src/core/copy.mjs';
 import { NOT_ALLOWED_CSS } from './render_helpers.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(fileURLToPath(new URL('../src/fixtures/snapshot.example.json', import.meta.url)), 'utf8'));
@@ -555,4 +556,75 @@ test('질문: 분야 원문과 이름별 원문 링크·인용 도메인', () =>
     assert.ok(html.includes(`https://www.genrank.com/ko-kr/e/${encodeURIComponent(slug)}`));
     assert.ok(html.includes(`인용 도메인 ${R.findNameBySlug(FIXTURE, slug).source_domain_count}곳`));
   }
+});
+
+// ── 세 값의 교차·준비 세 단계·쓰는 사람 ──
+const plain = (html) => textNodes(html).replace(/\s+/g, ' ').trim();
+const blockOf = (html, tag, cls) => new RegExp(`<${tag} class="${cls}"[\\s\\S]*?</${tag}>`).exec(html)?.[0] || '';
+
+test('홈: 이름 위에 세 값의 교차가 스냅샷 값으로 나온다', () => {
+  const snap = clone(FIXTURE);
+  const { name } = firstCandidate(snap);
+  name.mentions_4w = 4321;
+  const { html } = R.renderHomePage({ snapshot: snap, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(plain(blockOf(html, 'p', 'blank-axis')), `AI 답변 4321번 × 인용 도메인 ${name.source_domain_count}곳 × 위키백과 문서 없음`);
+  assert.ok(html.indexOf('class="blank-axis"') < html.indexOf('<h1'), '이름보다 먼저 나온다');
+
+  const fact = plain(blockOf(html, 'p', 'blank-fact'));
+  assert.ok(fact.includes('4321번') && fact.includes(`페이지 ${name.sources.length}개(도메인 ${name.source_domain_count}곳)`));
+  assert.ok(fact.includes('한국어 위키백과 문서는 0개다.'));
+  const peers = documentedPeers(snap, FIELDS[0].key, name);
+  assert.ok(peers.documented > 0);
+  assert.equal(peers.fewer, peers.documented, '가장 많이 나온 이름은 문서가 있는 이름 모두보다 많다');
+  assert.ok(fact.includes(`이미 문서가 있는 이름 ${peers.documented}개 모두보다`));
+
+  const total = snapshotLedger(snap);
+  assert.ok(plain(sectionOf(html, 'side-ledger')).includes(`확인한 이름 ${total.total}개 중 ${total.withSources}개는`));
+});
+
+test('세 값: 모르는 값은 빼고, 문서가 있는 이름에는 넣지 않는다', () => {
+  assert.deepEqual(blankAxisTerms({ mentions: 7, domains: 0, status: 'none' }).map((t) => t.label), ['AI 답변', '위키백과']);
+  assert.deepEqual(blankAxisTerms({ mentions: null, domains: 3, status: 'other_lang_only' }).map((t) => t.label), ['인용 도메인', '한국어 위키백과']);
+  assert.deepEqual(blankAxisTerms({ mentions: 7, domains: 3, status: 'exists' }), []);
+  const snap = clone(FIXTURE);
+  const name = findBlankWithD(snap, 2);
+  name.wiki = { ...name.wiki, status: 'exists', wiki_title: name.label };
+  const { html } = R.renderNamePage({ snapshot: snap, slug: name.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(/blank-axis|blank-fact|class="flow"/.test(html), false);
+});
+
+test('준비 세 단계는 준비할 수 있는 이름의 홈·분야 원고면에만 있다', () => {
+  const { name } = firstCandidate();
+  const home = R.renderHomePage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  const flow = blockOf(home, 'ol', 'flow');
+  assert.equal((flow.match(/class="flow-step"/g) || []).length, 3);
+  const text = plain(flow);
+  for (const part of ['빈칸 확인', '출처 읽고 고르기', '뼈대 복사·편집 창', `인용 페이지 ${name.sources.length}개 중 읽은 것만 체크`, `문단 제목 ${FIELDS[0].sections.length}개`]) {
+    assert.ok(text.includes(part), part);
+  }
+  assert.ok(home.indexOf('이 문서 준비하기') < home.indexOf('class="flow"'), '버튼 아래');
+  const page = (slug) => R.renderNamePage({ snapshot: FIXTURE, slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.equal(page(name.slug).includes('class="flow"'), false, '준비지에서는 되풀이하지 않는다');
+  assert.equal(page(findBlankWithLowD(FIXTURE).slug).includes('class="flow"'), false);
+});
+
+test('소개 화면과 README의 쓰는 사람 표가 같다', () => {
+  const about = R.renderAboutPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  const readme = readFileSync(fileURLToPath(new URL('../README.md', import.meta.url)), 'utf8');
+  for (const text of ['3분 워크플로 — 누가 언제 쓰나', WORKFLOW_NOTE, ...PERSONAS.flatMap((p) => Object.values(p))]) {
+    assert.ok(about.includes(text), `소개: ${text}`);
+    assert.ok(readme.includes(text), `README: ${text}`);
+  }
+});
+
+test('스타일: 새 요소의 규칙과 태블릿·데스크톱 구간이 있다', () => {
+  const css = readFileSync(fileURLToPath(new URL('../src/client/styles.css', import.meta.url)), 'utf8');
+  const tablet = css.indexOf('\n@media (min-width: 600px) {');
+  const desktop = css.indexOf('\n@media (min-width: 960px) {');
+  assert.ok(tablet > 0 && desktop > tablet, '좁은 화면부터 넓은 화면 순서');
+  const base = css.slice(0, tablet);
+  for (const cls of ['.blank-axis', '.blank-fact', '.flow', '.flow-step', '.flow-num', '.flow-body', '.persona-table']) {
+    assert.ok(base.includes(`${cls} `), cls);
+  }
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, '중괄호 짝');
 });

@@ -62,6 +62,14 @@ export function questionsForField(snapshot, key) {
   return Object.values(snapshot?.questions ?? {}).filter((q) => q.category_key === key && hasBlankNames(q));
 }
 
+// 같은 분야에서 문서가 있는 이름 가운데, 이 이름보다 AI 답변에 덜 나온 이름을 센다.
+export function documentedPeers(snapshot, key, name) {
+  const documented = namesOfField(snapshot, key)
+    .filter((n) => n.wiki?.status === 'exists' && Number.isFinite(n.mentions_4w));
+  const fewer = documented.filter((n) => n.mentions_4w < name.mentions_4w);
+  return { documented: documented.length, fewer: fewer.length };
+}
+
 const countWithSources = (names) => (
   names.filter((n) => sourceDomainCount(n) >= THRESHOLDS.MIN_SOURCE_DOMAINS).length
 );

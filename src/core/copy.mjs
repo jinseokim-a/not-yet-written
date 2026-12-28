@@ -37,6 +37,63 @@ export const f5Sentence = ({ r }) => (
   r >= 1 ? `이미 한국어 위키백과 문서 ${r}개가 이 제목을 링크하고 있다.` : ''
 );
 
+// 이름을 고른 세 조건. 모르는 값은 0으로 적지 않고 항목째 뺀다.
+export function blankAxisTerms({ mentions, domains, status }) {
+  if (!isBlankStatus(status)) return [];
+  return [
+    mentions >= 1 && { label: 'AI 답변', value: `${mentions}번` },
+    domains >= 1 && { label: '인용 도메인', value: `${domains}곳` },
+    { label: status === 'other_lang_only' ? '한국어 위키백과' : '위키백과', value: '문서 없음', blank: true },
+  ].filter(Boolean);
+}
+
+// 횟수는 4주 합계, 인용 페이지는 한 주의 값이라 기간을 나눠 적는다.
+export const contrastSentence = ({ mentions, week, pages, domains }) => (
+  mentions >= 1 && pages >= 1
+    ? `최근 4주 AI 답변이 ${mentions}번 불렀고, ${week} 주에 이 이름이 나온 답변은 페이지 ${pages}개(도메인 ${domains}곳)를 인용했다.`
+    : ''
+);
+export const zeroArticleSentence = () => '그런데 한국어 위키백과 문서는 0개다.';
+export const peerSentence = ({ field, documented, fewer }) => {
+  if (fewer < 1) return '';
+  const count = fewer === documented ? `${documented}개 모두` : `${documented}개 중 ${fewer}개`;
+  return `${field} 분야에서 이미 문서가 있는 이름 ${count}보다 AI 답변에 더 자주 나왔다.`;
+};
+export const gapSentence = ({ total, withSources, minDomains }) => (
+  withSources >= 1
+    ? `확인한 이름 ${total}개 중 ${withSources}개는 답변이 인용한 도메인이 ${minDomains}곳 이상인데 한국어 위키백과에는 문서가 없다.`
+    : ''
+);
+
+export const flowSteps = ({ checkedAt, pages, sections }) => [
+  { title: '빈칸 확인', detail: checkedAt ? `${checkedAt} 대조, 문서 없음` : '대조 결과 문서 없음' },
+  { title: '출처 읽고 고르기', detail: `인용 페이지 ${pages}개 중 읽은 것만 체크` },
+  { title: '뼈대 복사·편집 창', detail: `문단 제목 ${sections}개가 든 뼈대를 붙여 넣기` },
+];
+
+// 소개 화면과 README가 같은 문장을 쓴다(tests/render.test.mjs가 대조한다).
+export const PERSONAS = Object.freeze([
+  {
+    who: '위키 편집자',
+    when: '평일 밤, 새 문서를 하나 쓰고 싶은데 주제가 없을 때',
+    does: '분야를 고르고 이름 위의 세 값을 본 뒤 「이 문서 준비하기」를 누른다',
+    keeps: '읽은 출처만 들어간 위키 문법 뼈대와 열린 편집 창',
+  },
+  {
+    who: '브랜드·기관 담당자',
+    when: '맡은 이름이 AI 답변에는 나오는데 위키백과에도 있는지 궁금할 때',
+    does: '분야에서 이름을 찾아 횟수, 인용 도메인, 문서 유무를 확인한다',
+    keeps: '답변이 인용한 페이지 목록과 대조 시각. 이해관계가 있으므로 문서는 직접 만들지 않는다',
+  },
+  {
+    who: '리서처',
+    when: 'AI 답변과 백과사전이 어긋나는 사례가 필요할 때',
+    does: '분야 장부의 문서 없는 이름 수를 보고, 이름이 나온 질문과 인용 페이지를 연다',
+    keeps: '측정 주, 질문, 인용 페이지, GenRank.com 원문 링크가 갖춰진 사례 하나',
+  },
+]);
+export const WORKFLOW_NOTE = '3분은 이름을 고르고 뼈대를 복사하기까지다. 출처를 끝까지 읽고 본문을 쓰는 시간은 따로 든다.';
+
 export const notEnoughSourcesTitle = () => '출처 부족 — 지금은 쓰지 않는 편이 낫다';
 export const daysUntilText = (n) => `다음 측정 시작까지 ${n}일`;
 export const newNamesText = (n) => `이번 주 새로 나온 이름 ${n}개`;

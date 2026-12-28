@@ -15,7 +15,7 @@ AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이�
 Node.js 22 이상만 있으면 된다. 외부 패키지 설치가 없다(`npm install` 불필요).
 
 ```bash
-npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (180개)
+npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (185개)
 npm run dev              # http://localhost:8787 로 연다 (키 없이 예시 데이터로 동작)
 npm run refresh          # 평일에 GENRANK_API_KEY로 실제 GenRank.com API 갱신 (일요일은 호출 0회)
 npm run export           # 저장된 스냅샷으로 정적 배포본 dist/ 생성
@@ -48,6 +48,17 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 - `429`는 `Retry-After`를 지킨다. `RATE_LIMITED`는 그 초만큼 멈추고, `QUOTA_EXCEEDED`는 갱신을 멈추고 이전 에디션을 유지한다.
 - 남은 한도(`X-Quota-Remaining`)가 한도의 10% 이하가 되면 배치를 멈춘다.
 - 일요일(KST)에는 호출 함수가 아예 실행되지 않는다(크론도 월~토, 함수 안에서도 KST 요일 검사).
+
+## 화면 — 휴대폰 375px · 태블릿 768px · 데스크톱 1440px
+
+| 휴대폰 375px | 태블릿 768px | 데스크톱 1440px |
+|---|---|---|
+| ![휴대폰 375px 첫 화면](docs/screenshots/mobile-home.png) | ![태블릿 768px 첫 화면](docs/screenshots/tablet-home.png) | ![데스크톱 1440px 첫 화면](docs/screenshots/desktop-home.png) |
+
+반응형 스타일: [`src/client/styles.css`](src/client/styles.css) — 기본(모바일 375px) · `@media (min-width: 600px)` 태블릿 · `@media (min-width: 960px)` 데스크톱
+핵심 선택자: `.sheet` 원고면(화면 폭 전체 → 안쪽 여백 32px → 옆판과 2단) · `.flow` 준비 세 단계(세로 3줄 → 가로 3칸) · `.ledger-row` 장부(위아래 → 좌우) · `.evidence-side` 옆판(1단 → 2단 → 따라오는 옆 칸)
+
+다른 화면 캡처 7장(모두 10장): `docs/screenshots/` — `mobile-field.png` · `mobile-name.png` · `mobile-question.png` · `tablet-name.png` · `desktop-field.png` · `desktop-name.png` · `desktop-question.png`
 
 ## 이번 주 발견
 
@@ -83,15 +94,16 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 
 ## 화면
 
-| 휴대폰 375×812 | 데스크톱 1440×900 |
+| 휴대폰 375px | 데스크톱 1440px |
 |---|---|
 | ![휴대폰 첫 화면](docs/screenshots/mobile-home.png) | ![데스크톱 첫 화면](docs/screenshots/desktop-home.png) |
 | ![휴대폰 이름 페이지](docs/screenshots/mobile-name.png) | ![데스크톱 이름 페이지](docs/screenshots/desktop-name.png) |
 | ![휴대폰 분야 페이지](docs/screenshots/mobile-field.png) | ![데스크톱 분야 페이지](docs/screenshots/desktop-field.png) |
 | ![휴대폰 질문 페이지](docs/screenshots/mobile-question.png) | ![데스크톱 질문 페이지](docs/screenshots/desktop-question.png) |
+| ![태블릿 첫 화면](docs/screenshots/tablet-home.png) | ![태블릿 이름 페이지](docs/screenshots/tablet-name.png) |
 
-배포 주소 https://not-yet-written.pages.dev 의 실제 화면을 Chromium으로 캡처했다(2026-12-28, 2026-12-27 주 측정).
-위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지다.
+배포 주소 https://not-yet-written.pages.dev 의 화면을 Chromium(Noto CJK 글꼴)으로 찍은 2026-12-29 라이브 캡처 10장이다(2026-12-27 주 측정).
+위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지, 맨 아래 태블릿 768×1024다.
 
 ## 화면에서 근거를 바로 보여 주는 방식
 
@@ -138,10 +150,11 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 빨간 펜으로 고친 원고지를 본떴다. 책상 위에 종이 한 장이 놓여 있고, 맨 위에 이름이 붉은 글씨로 크게 적혀 있다.
 
 - **색**: 책상 `#E6ECE8`, 원고면 `#FCFDFB`, 잉크 `#17211C`, 괘선 `#B9C4BD`. 붉은색 `#B0281F`는 원고면 맨 위의 큰 이름에만 쓴다.
-- **글꼴**: 이름은 명조(`Noto Serif CJK KR`), 나머지는 고딕(`Noto Sans CJK KR`, `Apple SD Gothic Neo`)이다. 기기에 있는 글꼴을 쓰고 외부 글꼴 서버를 부르지 않는다. `docs/screenshots/` 캡처도 같은 Noto CJK 글꼴로 찍혔다.
+- **글꼴**: 이름은 명조(`Noto Serif CJK KR`), 나머지는 고딕(`Noto Sans CJK KR`, `Apple SD Gothic Neo`)이다. 기기에 있는 글꼴을 쓰고 외부 글꼴 서버를 부르지 않는다.
 - **괘선**: 장부와 목록은 상자로 나누지 않고 굵은 선 하나와 얇은 괘선으로 항목을 가른다.
-- **휴대폰(375×812)**: 상단 막대를 고정하고, 분야 칩은 한 줄로 밀어 본다. 홈·분야의 원고면은 화면 폭을 다 쓴다. 근거 장부는 항목을 위, 값을 아래에 쌓는다. 누르는 높이는 주 버튼 52px, 출처 고르기 줄 44px, 분야 칩 42px, 작은 링크 36px이다.
-- **데스크톱(1440×900)**: 홈·분야는 원고면과 360px 옆판의 2단이고, 옆판은 스크롤해도 따라온다. 이름 페이지는 왼쪽에 원고면, 오른쪽에 문서 준비지를 둔다.
+- **휴대폰(375×812)**: 상단 막대를 고정하고, 분야 칩은 한 줄로 밀어 본다. 원고면은 화면 폭을 다 쓰고, 세 값 → 이름 → 결론 → `이 문서 준비하기` → 준비 세 단계 → 근거 장부 순서로 놓는다. 소개 문장은 원고면 아래로 내린다. 준비 세 단계는 한 줄에 한 단계씩이다. 근거 장부는 항목을 위, 값을 아래에 쌓는다. 누르는 높이는 주 버튼 52px, 출처 고르기 줄 44px, 분야 칩 42px, 작은 링크 36px이다.
+- **태블릿(600~959px)**: 좌우 여백을 32px로 넓히고 이름을 56px로 키운다. 분야 칩은 줄을 바꿔 모두 보이고, 준비 세 단계는 가로 세 칸, 장부는 항목과 값을 좌우로 놓는다. 옆판은 원고면 아래에서 2단이 되고 출처 칸이 더 넓다.
+- **데스크톱(960px 이상)**: 홈·분야는 원고면과 옆판(320px, 1120px부터 360px)의 2단이고, 옆판은 스크롤해도 따라온다. 이름 페이지는 왼쪽에 원고면, 오른쪽에 문서 준비지를 둔다.
 - **쓰지 않은 것**: 그라데이션, 그림자, 유리 효과, 그림문자, 한쪽 색 띠, 카드 격자. 외부 글꼴과 외부 스크립트도 없다. 이 가운데 문자열로 찾을 수 있는 것은 `scripts/check-copy.mjs`가 검사한다.
 
 ## 빈 결과·느린 응답·오류를 알리는 방법
@@ -163,6 +176,31 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 - API 오류와 한도 소진 배너는 저장본의 `meta.genrank_refresh.status` 값을 읽어 띄운다. 지금 배치는 실패하면 이전 저장본을 건드리지 않고 결과를 `data/refresh-log.json`에만 적는다. 그래서 실제 갱신 실패는 이 두 배너가 아니라 지난 측정 주 배너와 `/status`의 최근 갱신 기록에 나타난다.
 - 정적 배포본의 배너, 남은 날, `/status`는 `npm run export`를 실행한 시점의 값이다. 준비지 재확인만 열 때마다 새로 묻는다.
 
+## 4차 개선에서 바꾼 것
+
+2026-12-29에 고쳤다.
+
+| 지적된 항목 | 바꾼 것 | 확인할 곳 |
+|---|---|---|
+| 독창성: 횟수로 이름을 늘어놓는 흔한 형식에 가깝다 | 이름 바로 위에 `AI 답변 × 인용 도메인 × 위키백과 문서 없음` 세 값의 교차를 두고, 버튼 아래에 `빈칸 확인 → 출처 읽고 고르기 → 뼈대 복사·편집 창` 세 단계를 놓았다 | `/`, `/f/{key}`, `renderBlankAxis`·`renderFlow`(`src/server/render.mjs`) |
+| 놀랄 만한 사실이 근거와 함께 보이지 않는다 | 횟수·인용 페이지 수와 문서 0개를 한 문단에서 맞대고, 같은 분야에서 이미 문서가 있는 이름 몇 개보다 더 자주 나왔는지 센다 | `/`, `/n/{slug}`, `renderBlankFact`(`src/server/render.mjs`), `documentedPeers`(`src/core/evidence.mjs`) |
+| 첫 화면 설명이 길다 | 소개를 한 문장으로 줄였다. 휴대폰에서는 원고면 아래에 둔다 | `/`, `renderHomePage`(`src/server/render.mjs`) |
+| 누가 언제 쓰는지 | 세 사람의 여는 순간, 하는 일, 남는 것을 표로 적었다 | `/about`, [3분 워크플로](#3분-워크플로--누가-언제-쓰나) |
+| 휴대폰 완성도와 반응형 배치 | 기본·600px·960px 세 구간으로 정리하고 태블릿 배치를 새로 만들었다 | `src/client/styles.css` |
+| README 앞부분에 화면 근거가 없다 | API 경로 표 바로 뒤에 세 폭의 캡처와 스타일 경로를 올렸다 | README 맨 앞 |
+
+새 숫자는 모두 화면을 만들 때 스냅샷에서 센다. 값이 없는 항목은 0으로 적지 않고 뺀다.
+
+## 3분 워크플로 — 누가 언제 쓰나
+
+| 쓰는 사람 | 여는 순간 | 첫 화면에서 하는 일 | 3분 뒤 손에 남는 것 |
+|---|---|---|---|
+| 위키 편집자 | 평일 밤, 새 문서를 하나 쓰고 싶은데 주제가 없을 때 | 분야를 고르고 이름 위의 세 값을 본 뒤 「이 문서 준비하기」를 누른다 | 읽은 출처만 들어간 위키 문법 뼈대와 열린 편집 창 |
+| 브랜드·기관 담당자 | 맡은 이름이 AI 답변에는 나오는데 위키백과에도 있는지 궁금할 때 | 분야에서 이름을 찾아 횟수, 인용 도메인, 문서 유무를 확인한다 | 답변이 인용한 페이지 목록과 대조 시각. 이해관계가 있으므로 문서는 직접 만들지 않는다 |
+| 리서처 | AI 답변과 백과사전이 어긋나는 사례가 필요할 때 | 분야 장부의 문서 없는 이름 수를 보고, 이름이 나온 질문과 인용 페이지를 연다 | 측정 주, 질문, 인용 페이지, GenRank.com 원문 링크가 갖춰진 사례 하나 |
+
+3분은 이름을 고르고 뼈대를 복사하기까지다. 출처를 끝까지 읽고 본문을 쓰는 시간은 따로 든다.
+
 ## 2차 개선에서 바꾼 것
 
 2026-12-28에 고쳤다.
@@ -175,6 +213,33 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 | 다시 찾아올 이유 | 옆판 "다시 오면 달라지는 것": 다음 측정까지 남은 날, 새로 나온 이름, 준비 중 목록, 갱신 상태 | `/`, `/f/{key}`, `/status` |
 | 분야·질문별 GenRank.com 원문 링크 | 분야 12개 모두와 질문·이름·출처마다 원문 링크 | `/f/{key}`, `/q/{slug}`, `/n/{slug}` |
 | 빈 결과·느린 응답·오류 안내 | 이미 있던 안내 문구와 화면을 상황별로 정리하고, 배너가 뜨는 조건을 적음 | [안내 방법](#빈-결과느린-응답오류를-알리는-방법), `src/core/copy.mjs`, `src/client/app.js` |
+
+## 응답 저장과 주간 갱신을 확인하는 코드
+
+| 하는 일 | 함수와 줄 |
+|---|---|
+| 새 에디션 저장(`{week_start}.json`과 `latest.json` 교체, 최근 8개 보관) | `saveSnapshot` — `src/server/store.mjs:91` |
+| 저장본 읽기(화면은 이 함수로만 데이터를 얻는다) | `loadSnapshot` — `src/server/store.mjs:67` · 갱신 때 이전 에디션 읽기 `loadLatestLive` — `src/server/store.mjs:81` |
+| 새 주 `completed` 확인 | `pickRuns` — `src/server/refresh.mjs:56` · 새 주가 없으면 `no_new_week`로 끝냄 — `src/server/refresh.mjs:237` |
+| 게시 조건 검사 | `runRefresh` 안의 `unmet` — `src/server/refresh.mjs:459` |
+| 이전 에디션 유지 | 조건 미달이면 `saveBuilding`으로 따로 저장 — `src/server/refresh.mjs:472` · 통과했을 때만 `saveSnapshot` — `src/server/refresh.mjs:476` |
+| ETag 저장과 조건부 요청 | `createEtagStore` — `src/server/store.mjs:112` · `If-None-Match` — `src/server/genrank.mjs:156` (`/runs`에만 쓴다) |
+| `Retry-After` 지키기 | `retryAfterSeconds` — `src/server/genrank.mjs:34` · 대기 뒤 재시도 — `src/server/genrank.mjs:191` |
+| 한도 예비분에서 멈추기 | `noteQuota` — `src/server/genrank.mjs:125` · `assertAllowed` — `src/server/genrank.mjs:116` |
+
+검사는 `tests/refresh.test.mjs`와 `tests/genrank.test.mjs`에 있다.
+
+## 빈 결과·느린 응답·API 오류 화면의 코드 위치
+
+| 상황 | 코드 |
+|---|---|
+| 상태 문구 전체 | `stateCopy` — `src/core/copy.mjs:105` · 키: `empty`, `slow`, `apiErrorGenrank`, `apiErrorWiki`, `stale`, `quota`, `recheckNone`, `recheckExists`, `recheckFailed`, `rechecking` |
+| 빈 분야 | `renderFieldEmpty` — `src/server/render.mjs:509` · 첫 화면은 `renderHomePage` — `src/server/render.mjs:449` |
+| 지난 주·API 오류·한도 소진 배너 | `renderBanners` — `src/server/render.mjs:134` · 조건 판단 `pageState` — `src/server/render.mjs:94` |
+| 준비지 재확인 | `runRecheck` — `src/client/app.js:262` |
+| 1.2초 느림 타이머 | `recheckTimer` — `src/client/app.js:276` |
+| 재확인 실패와 `다시 확인` | `showRetry` — `src/client/app.js:300` |
+| 화면 생성 실패 | `renderErrorPage` — `src/server/render.mjs:1003` |
 
 ## 외부 데이터: 한국어 위키백과·위키데이터
 
@@ -253,7 +318,7 @@ User-Agent는 `NotYetWritten/1.0 (article preparation service)` 하나만 쓴다
 ## 테스트
 
 ```bash
-npm test                                   # node --test tests/index.js — 180개 통과
+npm test                                   # node --test tests/index.js — 185개 통과
 npm run check                              # check-copy + check-secrets
 node scripts/export-static.mjs             # dist/ 정적 배포본
 node scripts/smoke.mjs http://localhost:8787
@@ -261,7 +326,7 @@ node scripts/smoke.mjs http://localhost:8787
 
 - 단위·계약·배치 테스트는 모두 오프라인이다(가짜 fetch). 실제 키가 없어도 통과한다.
 - 브라우저 검증은 `../qa/qa_e2e.py`(Playwright Chromium, 375×812·1440×900, JS 끔 포함)로 했고 결과는 `../qa/qa-e2e-result.json`에 있다.
-- 2차 개선 화면은 `../qa/shoot_r2.py`(Playwright Chromium, 모바일 375×812·데스크톱 1440×900, 저장소 밖)로 배포 주소를 열어 캡처했고, 결과 8장을 `docs/screenshots/`에 넣었다.
+- `docs/screenshots/`의 캡처는 저장소 밖의 Playwright Chromium 스크립트로 배포 주소를 열어 찍는다.
 - 키 노출 검사: `bash scripts/check-secrets.sh` → `grk_` 뒤에 긴 문자열이 붙은 형태 0건, `data/`·`dist/` 포함.
 
 ## 다른 분야로 바꿔 쓰기

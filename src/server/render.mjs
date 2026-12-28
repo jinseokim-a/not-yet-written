@@ -8,14 +8,15 @@ import { latestSundayKST, daysUntilNextMeasurement } from '../core/quota.mjs';
 import {
   f1Sentence, f2Sentence, needsCheckNote, f3Sentence, f4Sentence, f5Sentence,
   notEnoughSourcesTitle, daysUntilText, newNamesText, filledSentence, stateCopy, fillCopy,
-  SITE_NAME, TAGLINE, LOGLINE, SOURCE_DISCLAIMER, CALC_NOTE, CAUTION_NOTE,
+  blankAxisTerms, contrastSentence, zeroArticleSentence, peerSentence, gapSentence, flowSteps,
+  PERSONAS, WORKFLOW_NOTE, SITE_NAME, TAGLINE, LOGLINE, SOURCE_DISCLAIMER, CALC_NOTE, CAUTION_NOTE,
 } from '../core/copy.mjs';
 import {
   buildWikiSkeleton, wikiEditUrl, wikiPageUrl, wikiBacklinksUrl, wikiSearchUrl,
   genrankEntityUrl, genrankCategoryUrl, genrankQuestionUrl,
 } from '../core/skeleton.mjs';
 import {
-  fieldLedger, pickEvidenceSources, questionsForField, snapshotLedger,
+  documentedPeers, fieldLedger, pickEvidenceSources, questionsForField, snapshotLedger,
   sourceDomainCount, sourceHostCounts, sourceTypeCounts,
 } from '../core/evidence.mjs';
 
@@ -256,6 +257,39 @@ function renderNameLedger({ name, fieldKey, week }) {
   ], { label: '근거' });
 }
 
+// 이름 위에 놓는 한 줄: 많이 불렸고 × 여러 곳이 인용됐고 × 문서가 없다.
+function renderBlankAxis(name) {
+  const terms = blankAxisTerms({
+    mentions: name.mentions_4w, domains: sourceDomainCount(name), status: name.wiki?.status,
+  });
+  if (terms.length < 2) return '';
+  return `<p class="blank-axis">${terms
+    .map((t) => `<span class="axis-term${t.blank ? ' axis-blank' : ''}">${esc(t.label)} <b>${esc(t.value)}</b></span>`)
+    .join(' <span class="axis-x">×</span> ')}</p>`;
+}
+
+function renderBlankFact({ snapshot, name, fieldKey, week }) {
+  if (!isBlankStatus(name.wiki?.status)) return '';
+  const contrast = contrastSentence({
+    mentions: name.mentions_4w, week, pages: (name.sources || []).length, domains: sourceDomainCount(name),
+  });
+  if (!contrast) return '';
+  const peer = peerSentence({ field: FIELD_BY_KEY[fieldKey].name, ...documentedPeers(snapshot, fieldKey, name) });
+  return `<p class="blank-fact">${esc(contrast)} <strong>${esc(zeroArticleSentence())}</strong>${peer ? ` ${esc(peer)}` : ''}</p>`;
+}
+
+function renderFlow(name, fieldKey) {
+  const { sections } = FIELD_BY_KEY[name.category_key] || FIELD_BY_KEY[fieldKey];
+  const steps = flowSteps({
+    checkedAt: name.wiki.checked_at ? formatKst(name.wiki.checked_at) : '',
+    pages: (name.sources || []).length,
+    sections: sections.length,
+  });
+  return `<ol class="flow" aria-label="문서 준비 세 단계">${steps.map((s, i) => (
+    `<li class="flow-step"><span class="flow-num" aria-hidden="true">${i + 1}</span><span class="flow-body"><b>${esc(s.title)}</b> <span>${esc(s.detail)}</span></span></li>`
+  )).join('')}</ol>`;
+}
+
 function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked = false, selfPage = false }) {
   const week = snapshot.edition.week_start;
   const status = name.wiki?.status;
@@ -278,7 +312,9 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
 
   let actions;
   let extra = '';
+  let flow = '';
   if (blank && D >= THRESHOLDS.MIN_SOURCE_DOMAINS && name.sources_checked !== false) {
+    if (!selfPage) flow = renderFlow(name, fieldKey);
     // 문서 준비지 안에서는 자기 자신으로 가는 버튼을 빼고, 다음 이름만 보여 준다.
     actions = selfPage
       ? `<a class="secondary" href="${fieldHref(fieldKey)}?after=${encodeURIComponent(name.slug)}">다른 이름 보기</a>`
@@ -298,11 +334,14 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
     : '';
 
   return `<article class="sheet" aria-labelledby="sheet-name">
+${renderBlankAxis(name)}
 <h1 id="sheet-name" class="name${longCls}">${esc(label)}${cursor}</h1>
 <p class="conclusion">${conclusion}</p>
 ${extra}
 <div class="actions">${actions}</div>
+${flow}
 <div class="evidence">
+${renderBlankFact({ snapshot, name, fieldKey, week })}
 ${renderNameLedger({ name, fieldKey, week })}
 ${auto}
 </div>
@@ -364,6 +403,9 @@ export function renderEvidencePanels({
     ['이번 주 질문', `${total.questions}개`],
     ['측정 주', esc(week)],
   ], { cls: 'ledger ledger-total' });
+  const gap = gapSentence({
+    total: total.total, withSources: total.withSources, minDomains: THRESHOLDS.MIN_SOURCE_DOMAINS,
+  });
   const newLine = newNames.length
     ? `<p>지난주${previousWeek ? `(${esc(previousWeek)})` : ''} 목록에 없던 이름 ${newNames.length}개가 이번 주에 새로 들어왔다. <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a></p>`
     : '';
@@ -372,6 +414,7 @@ export function renderEvidencePanels({
 ${name ? renderSideSources({ snapshot, name, fieldKey, week }) : ''}
 ${name ? renderSideQuestions({ snapshot, name }) : ''}
 <section class="side-block side-ledger" aria-labelledby="side-ledger-title"><h2 id="side-ledger-title">이번 주 대조 결과</h2>
+${gap ? `<p class="side-lead side-gap">${esc(gap)}</p>` : ''}
 ${ledger}
 </section>
 <section class="side-block side-revisit" aria-labelledby="side-revisit-title"><h2 id="side-revisit-title">다시 오면 달라지는 것</h2>
@@ -437,7 +480,7 @@ ${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href=
   const body = `<div class="frontpage">
 <div class="frontpage-main">
 <p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
-<p class="lead lead-home">한국어 위키백과를 GenRank.com AI 답변 데이터와 대조해, AI가 자주 부르는데 위키백과에는 문서가 없는 이름을 찾는다. ${esc(week)} 주 측정 · 출처: GenRank.com</p>
+<p class="lead lead-home">AI 답변과 한국어 위키백과를 대조해 찾은 빈칸으로 첫 문서를 준비한다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
 ${renderChips(null, { home: true })}
 ${sheet}
 <section class="news" aria-label="이번 주 소식">
@@ -825,6 +868,13 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <h1 class="doc-title">이 서비스에 대하여</h1>
 <p class="lead">${esc(LOGLINE)}</p>
 <p>평일 밤, 새 문서를 하나 쓰고 싶은데 주제가 떠오르지 않는 사람이 연다. 보드게임·산·영화처럼 잘 아는 분야를 고르면, AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 한 장씩 보여 준다. 결과는 순위표가 아니라 문서를 쓰기 위한 준비물이다.</p>
+
+<h2 id="workflow">3분 워크플로 — 누가 언제 쓰나</h2>
+<table class="data-table persona-table">
+<thead><tr><th>쓰는 사람</th><th>여는 순간</th><th>첫 화면에서 하는 일</th><th>3분 뒤 손에 남는 것</th></tr></thead>
+<tbody>${PERSONAS.map((p) => `<tr><th scope="row">${esc(p.who)}</th><td data-label="여는 순간">${esc(p.when)}</td><td data-label="첫 화면에서 하는 일">${esc(p.does)}</td><td data-label="3분 뒤 손에 남는 것">${esc(p.keeps)}</td></tr>`).join('')}</tbody>
+</table>
+<p class="hint">${esc(WORKFLOW_NOTE)}</p>
 
 <h2>계산 방법</h2>
 <p>이 화면의 숫자는 GenRank.com API v2 응답의 원시 횟수를 더한 값과, 이 서비스가 한국어 위키백과·위키데이터에 묻고 판정한 결과다. GenRank.com 점수(score)는 쓰지 않고 표면별 가중치를 곱하지 않는다.</p>
