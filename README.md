@@ -1,27 +1,53 @@
 # 아직 없는 문서
 
-AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 찾아,
-첫 문서를 쓸 준비물을 만든다.
+AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 찾아, 첫 문서를 쓸 준비물을 만든다.
 평일 밤, 새 문서를 쓰고 싶은데 주제가 없는 사람이 연다.
 
 - 배포 주소: https://not-yet-written.pages.dev
+- 출처: GenRank.com (Source: GenRank.com)
 - 코드: https://github.com/jinseokim-a/not-yet-written
 - 시연 영상: https://www.youtube.com/watch?v=Z07W1XGAn_E
 - 화면 캡처: [`docs/screenshots/`](docs/screenshots/)
-- 출처: GenRank.com (Source: GenRank.com)
 - 만든 사람: 김진서 (단독 명의)
 
-## 화면
+## 실행 방법
 
-| 휴대폰 375×812 | 데스크톱 1440×900 |
-|---|---|
-| ![휴대폰 첫 화면](docs/screenshots/mobile-home.png) | ![데스크톱 첫 화면](docs/screenshots/desktop-home.png) |
-| ![휴대폰 이름 페이지](docs/screenshots/mobile-name.png) | ![데스크톱 이름 페이지](docs/screenshots/desktop-name.png) |
-| ![휴대폰 분야 페이지](docs/screenshots/mobile-field.png) | ![데스크톱 분야 페이지](docs/screenshots/desktop-field.png) |
-| ![휴대폰 질문 페이지](docs/screenshots/mobile-question.png) | ![데스크톱 질문 페이지](docs/screenshots/desktop-question.png) |
+Node.js 22 이상만 있으면 된다. 외부 패키지 설치가 없다(`npm install` 불필요).
 
-배포 주소 https://not-yet-written.pages.dev 의 실제 화면을 Chromium으로 캡처했다(2026-12-28, 2026-12-27 주 측정).
-위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지다.
+```bash
+npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (180개)
+npm run dev              # http://localhost:8787 로 연다 (키 없이 예시 데이터로 동작)
+npm run refresh          # 평일에 GENRANK_API_KEY로 실제 GenRank.com API 갱신 (일요일은 호출 0회)
+npm run export           # 저장된 스냅샷으로 정적 배포본 dist/ 생성
+npm run check            # 문구·디자인 금지 규칙 + 키 노출 검사
+node scripts/smoke.mjs http://localhost:8787   # 서버를 띄운 채 스모크 검사
+```
+
+키가 없으면 화면 위에 "가상의 예시 데이터" 배너가 뜬다. `.dev.vars.example`을 `.dev.vars`로 복사해 `GENRANK_API_KEY`에 자기 키를 넣거나 환경변수로 설정한 뒤 `npm run refresh`한다. `.dev.vars`는 커밋하지 않는다.
+키는 배치(`scripts/refresh.mjs` → `src/server/refresh.mjs` → `src/server/genrank.mjs`)만 읽는다. 화면 요청을 처리하는 서버(`server.mjs`, `src/server/app.mjs`)는 GenRank.com API를 부르지 않고, 저장소·화면·로그에 키를 남기지 않는다.
+
+## 쓴 GenRank.com API 경로
+
+Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorization: Bearer grk_…`, 모든 데이터 라우트에 `language=ko`.
+호출은 `src/server/genrank.mjs` 한 파일에만 모여 있고, 응답 코드에 이름·횟수를 적어 두지 않는다.
+
+| 경로 | 쓰는 값 | 호출 시점 | 전체 갱신 1회 최대 |
+|---|---|---|---|
+| `GET /runs` | status, completed_at, week_start | 평일 09:00~11:30, 30분마다 새 주 completed 확인 | 6/일 |
+| `GET /categories` | key, name_ko, questions | 에디션당 1회 | 1 |
+| `GET /categories/{key}/matrix` | 표면별 mentions, trials (최근 4주) | 에디션당 분야별 1회 | 12 |
+| `GET /categories/{key}/rankings` | id·slug·name, week_start, methodology_version | 에디션당 분야별 1회(+첫 실행은 지난주 1회) | 12 (+12) |
+| `GET /categories/{key}/citations` | domains[].domain, responses | 에디션당 분야별 1회 | 12 |
+| `GET /entities/{id}/overview` | 상위 질문, 공동언급, `partial`, `entity.site` | 빈 문서 후보마다 1회 | 120 |
+| `GET /entities/{id}` | `entity.site.host` (overview에 site 키가 없을 때만) | 해당 빈 문서마다 1회 | 최대 120 |
+| `GET /questions/{slug}/results` | responses[].entities, responses[].citations (url·domain·title·type) | 중복 제거한 질문마다 1회 | 360 |
+
+- 다건 조회 `GET /questions/results`는 쓰지 않는다.
+- `response_text`(답변 원문)는 읽지도 저장하지도 로그에 남기지도 않는다.
+- `score`·`rank`는 저장하지 않으며, 순위는 어느 화면에도 표시하지 않는다.
+- `429`는 `Retry-After`를 지킨다. `RATE_LIMITED`는 그 초만큼 멈추고, `QUOTA_EXCEEDED`는 갱신을 멈추고 이전 에디션을 유지한다.
+- 남은 한도(`X-Quota-Remaining`)가 한도의 10% 이하가 되면 배치를 멈춘다.
+- 일요일(KST)에는 호출 함수가 아예 실행되지 않는다(크론도 월~토, 함수 안에서도 KST 요일 검사).
 
 ## 이번 주 발견
 
@@ -54,6 +80,18 @@ AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이�
 
 - 출처 후보는 분야마다 빈 문서 최대 10개까지만 받고, 이름마다 최대 30쪽을 저장한다. 아직 받지 않은 이름은 0곳이 아니라 "인용 도메인 확인 전"으로 적는다.
 - 이번이 실제 데이터로 만든 첫 에디션이다. 그래서 빈 문서 148개는 모두 2026-12-27 주에 처음 잡힌 것으로 기록되어 있고, 채워진 이름은 다음 에디션부터 셀 수 있다.
+
+## 화면
+
+| 휴대폰 375×812 | 데스크톱 1440×900 |
+|---|---|
+| ![휴대폰 첫 화면](docs/screenshots/mobile-home.png) | ![데스크톱 첫 화면](docs/screenshots/desktop-home.png) |
+| ![휴대폰 이름 페이지](docs/screenshots/mobile-name.png) | ![데스크톱 이름 페이지](docs/screenshots/desktop-name.png) |
+| ![휴대폰 분야 페이지](docs/screenshots/mobile-field.png) | ![데스크톱 분야 페이지](docs/screenshots/desktop-field.png) |
+| ![휴대폰 질문 페이지](docs/screenshots/mobile-question.png) | ![데스크톱 질문 페이지](docs/screenshots/desktop-question.png) |
+
+배포 주소 https://not-yet-written.pages.dev 의 실제 화면을 Chromium으로 캡처했다(2026-12-28, 2026-12-27 주 측정).
+위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지다.
 
 ## 화면에서 근거를 바로 보여 주는 방식
 
@@ -137,45 +175,6 @@ AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이�
 | 다시 찾아올 이유 | 옆판 "다시 오면 달라지는 것": 다음 측정까지 남은 날, 새로 나온 이름, 준비 중 목록, 갱신 상태 | `/`, `/f/{key}`, `/status` |
 | 분야·질문별 GenRank.com 원문 링크 | 분야 12개 모두와 질문·이름·출처마다 원문 링크 | `/f/{key}`, `/q/{slug}`, `/n/{slug}` |
 | 빈 결과·느린 응답·오류 안내 | 이미 있던 안내 문구와 화면을 상황별로 정리하고, 배너가 뜨는 조건을 적음 | [안내 방법](#빈-결과느린-응답오류를-알리는-방법), `src/core/copy.mjs`, `src/client/app.js` |
-
-## 실행 방법
-
-Node.js 22 이상만 있으면 된다. 외부 패키지 설치가 없다(`npm install` 불필요).
-
-```bash
-npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (180개)
-npm run dev              # http://localhost:8787 로 연다 (키 없이 예시 데이터로 동작)
-npm run refresh          # 평일에 GENRANK_API_KEY로 실제 GenRank.com API 갱신 (일요일은 호출 0회)
-npm run export           # 저장된 스냅샷으로 정적 배포본 dist/ 생성
-npm run check            # 문구·디자인 금지 규칙 + 키 노출 검사
-node scripts/smoke.mjs http://localhost:8787   # 서버를 띄운 채 스모크 검사
-```
-
-키가 없으면 화면 위에 "가상의 예시 데이터" 배너가 뜬다. `.dev.vars.example`을 `.dev.vars`로 복사해 `GENRANK_API_KEY`에 자기 키를 넣거나 환경변수로 설정한 뒤 `npm run refresh`한다. `.dev.vars`는 커밋하지 않는다.
-키는 배치(`scripts/refresh.mjs` → `src/server/refresh.mjs` → `src/server/genrank.mjs`)만 읽는다. 화면 요청을 처리하는 서버(`server.mjs`, `src/server/app.mjs`)는 GenRank.com API를 부르지 않고, 저장소·화면·로그에 키를 남기지 않는다.
-
-## 쓴 GenRank.com API 경로
-
-Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorization: Bearer grk_…`, 모든 데이터 라우트에 `language=ko`.
-호출은 `src/server/genrank.mjs` 한 파일에만 모여 있고, 응답 코드에 이름·횟수를 적어 두지 않는다.
-
-| 경로 | 쓰는 값 | 호출 시점 | 전체 갱신 1회 최대 |
-|---|---|---|---|
-| `GET /runs` | status, completed_at, week_start | 평일 09:00~11:30, 30분마다 새 주 completed 확인 | 6/일 |
-| `GET /categories` | key, name_ko, questions | 에디션당 1회 | 1 |
-| `GET /categories/{key}/matrix` | 표면별 mentions, trials (최근 4주) | 에디션당 분야별 1회 | 12 |
-| `GET /categories/{key}/rankings` | id·slug·name, week_start, methodology_version | 에디션당 분야별 1회(+첫 실행은 지난주 1회) | 12 (+12) |
-| `GET /categories/{key}/citations` | domains[].domain, responses | 에디션당 분야별 1회 | 12 |
-| `GET /entities/{id}/overview` | 상위 질문, 공동언급, `partial`, `entity.site` | 빈 문서 후보마다 1회 | 120 |
-| `GET /entities/{id}` | `entity.site.host` (overview에 site 키가 없을 때만) | 해당 빈 문서마다 1회 | 최대 120 |
-| `GET /questions/{slug}/results` | responses[].entities, responses[].citations (url·domain·title·type) | 중복 제거한 질문마다 1회 | 360 |
-
-- 다건 조회 `GET /questions/results`는 쓰지 않는다.
-- `response_text`(답변 원문)는 읽지도 저장하지도 로그에 남기지도 않는다.
-- `score`·`rank`는 저장하지 않으며, 순위는 어느 화면에도 표시하지 않는다.
-- `429`는 `Retry-After`를 지킨다. `RATE_LIMITED`는 그 초만큼 멈추고, `QUOTA_EXCEEDED`는 갱신을 멈추고 이전 에디션을 유지한다.
-- 남은 한도(`X-Quota-Remaining`)가 한도의 10% 이하가 되면 배치를 멈춘다.
-- 일요일(KST)에는 호출 함수가 아예 실행되지 않는다(크론도 월~토, 함수 안에서도 KST 요일 검사).
 
 ## 외부 데이터: 한국어 위키백과·위키데이터
 
