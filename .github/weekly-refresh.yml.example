@@ -1,0 +1,43 @@
+name: weekly-refresh
+
+# 평일 09:00~11:59 KST(= 00:00~02:59 UTC)에 15분마다 새 주 측정 완료를 확인한다.
+# 일요일(KST)에는 이 크론이 돌지 않고, scripts/refresh.mjs도 일요일이면 호출 0회로 끝난다.
+on:
+  schedule:
+    - cron: "*/15 0-2 * * 1-5"
+  workflow_dispatch: {}
+
+concurrency:
+  group: weekly-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Refresh snapshot from GenRank.com API v2
+        id: refresh
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          node scripts/refresh.mjs > refresh.out 2>&1 || code=$?
+          cat refresh.out
+          cat refresh.out >> "$GITHUB_STEP_SUMMARY"
+          if [ -f data/snapshots/latest.json ]; then echo "has_snapshot=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Export static site
+        if: steps.refresh.outputs.has_snapshot == '1'
+        env:
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+        run: node scripts/export-static.mjs
+      - name: Deploy to Cloudflare Pages
+        if: steps.refresh.outputs.has_snapshot == '1'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler pages deploy dist --project-name=not-yet-written --branch=main --commit-dirty=true
