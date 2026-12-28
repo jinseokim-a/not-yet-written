@@ -1,0 +1,393 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as R from '../src/server/render.mjs';
+import { dispatch } from '../src/server/app.mjs';
+import { FIELDS } from '../config/fields.mjs';
+import { THRESHOLDS } from '../config/thresholds.mjs';
+import { isBlankStatus } from '../src/core/match.mjs';
+import { NOT_ALLOWED_CSS } from './render_helpers.mjs';
+
+const FIXTURE = JSON.parse(readFileSync(fileURLToPath(new URL('../src/fixtures/snapshot.example.json', import.meta.url)), 'utf8'));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const NOW = new Date('2026-12-27T13:00:00Z'); // KST 2026-12-27(일) 22:00 → 2026-12-20 주는 이전 주
+const NOW_IN_WEEK = new Date('2026-12-22T01:00:00Z'); // KST 2026-12-22(화) 10:00
+const SITE = 'http://localhost:8787';
+
+const stripTags = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+const textNodes = (html) => stripTags(html);
+
+function firstCandidate(snapshot = FIXTURE, key = FIELDS[0].key) {
+  return R.selectFirstScreenName(snapshot, key);
+}
+function findBlankWithD(snapshot, minD) {
+  return Object.values(snapshot.names).find((n) => isBlankStatus(n.wiki.status) && n.source_domain_count >= minD);
+}
+function findBlankWithLowD(snapshot) {
+  return Object.values(snapshot.names).find((n) => isBlankStatus(n.wiki.status) && n.source_domain_count < THRESHOLDS.MIN_SOURCE_DOMAINS);
+}
+
+test('홈: 첫 HTML에 이름·F1·측정 주·두 원문 링크·주 버튼·출처가 있다', () => {
+  const pick = firstCandidate();
+  assert.ok(pick, '첫 화면 후보가 있어야 한다');
+  const { html, title } = R.renderHomePage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(title, '아직 없는 문서 — AI는 부르는데 백과사전에는 없는 이름');
+  assert.equal((html.match(/<h1\b/g) || []).length, 1);
+  assert.ok(html.includes(`>${pick.name.label}<span class="cursor"`), '이름 h1과 커서');
+  assert.ok(textNodes(html).includes('최근 4주 AI 답변에'));
+  assert.ok(textNodes(html).includes('한국어 위키백과에는 아직 문서가 없다.'));
+  assert.ok(textNodes(html).includes('2026-12-20 주 측정'));
+  assert.ok(html.includes(`https://www.genrank.com/ko-kr/e/${encodeURIComponent(pick.name.slug)}`));
+  assert.ok(html.includes('GenRank.com에서 보기'));
+  assert.ok(html.includes('https://ko.wikipedia.org/wiki/'));
+  assert.ok(html.includes('직접 확인'));
+  assert.ok(html.includes(`href="/n/${pick.name.slug}"`));
+  assert.ok(html.includes('이 문서 준비하기'));
+  assert.ok(html.includes('다른 이름 보기'));
+  assert.ok(html.includes(`href="/f/${FIELDS[0].key}"`));
+  assert.ok(html.includes(`href="/f/${FIELDS[1].key}"`));
+  assert.ok(html.includes(`href="/f/${FIELDS[2].key}"`));
+  assert.ok(html.includes('href="/f">분야 12개 모두</a>'));
+  assert.ok(html.includes('출처: GenRank.com'));
+  assert.ok(html.includes('가상의 예시 데이터'), 'fixture 배너');
+  assert.ok(html.includes('다음 측정 시작까지'));
+  assert.ok(html.includes('결과는 측정이 끝난 뒤 평일에 반영된다.'));
+  assert.ok(html.includes(`<link rel="canonical" href="${SITE}/">`));
+  assert.ok(html.includes('property="og:image" content="' + SITE + '/og/n/'));
+  assert.ok(html.includes('"@type":"WebSite"'));
+  assert.ok(html.includes('<script src="/static/app.js?v=2026-12-20" defer></script>'));
+  assert.equal(html.includes('noindex'), false);
+  assert.equal(/<script[^>]+src="https?:/i.test(html), false);
+  assert.equal(/<link[^>]+href="https?:/i.test(html.replace(/<link rel="canonical"[^>]*>/, '')), false, '외부 스타일시트 없음');
+});
+
+test('홈: 이전 주·쿼터·오류 상태 문구', () => {
+  const staleFixture = R.renderHomePage({ snapshot: FIXTURE, now: NOW, siteUrl: SITE }).html;
+  assert.ok(textNodes(staleFixture).includes('2026-12-20 주 측정 결과다. 새 측정은 끝난 뒤 평일에 반영된다.'));
+  const liveStaleSnap = clone(FIXTURE); liveStaleSnap.mode = 'live'; liveStaleSnap.fixture = false;
+  const stale = R.renderHomePage({ snapshot: liveStaleSnap, now: NOW, siteUrl: SITE }).html;
+  assert.ok(stale.includes('banner-stale') && stale.includes('GenRank.com에서 최신 상태 보기'));
+  const quotaSnap = clone(FIXTURE);
+  quotaSnap.meta.genrank_refresh.status = 'quota_exhausted';
+  const quota = R.renderHomePage({ snapshot: quotaSnap, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(textNodes(quota).includes('이번 갱신에 쓸 호출을 모두 썼다. 2026-12-20 주 결과를 그대로 보여 준다.'));
+  const errSnap = clone(FIXTURE);
+  errSnap.meta.genrank_refresh.status = 'failed';
+  const err = R.renderHomePage({ snapshot: errSnap, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(textNodes(err).includes('GenRank.com에서 새 데이터를 받지 못했다. 마지막으로 받은 주의 결과를 보여 준다.'));
+  const liveSnap = clone(FIXTURE);
+  liveSnap.mode = 'live';
+  liveSnap.fixture = false;
+  const live = R.renderHomePage({ snapshot: liveSnap, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.equal(live.includes('가상의 예시 데이터'), false, 'live 스냅샷에는 fixture 배너가 없다');
+});
+
+test('이름 페이지: 준비지·출처 체크박스·초기 뼈대·편집 창 주소·주의·이어 줄 문서', () => {
+  const name = findBlankWithD(FIXTURE, THRESHOLDS.MIN_SOURCE_DOMAINS);
+  assert.ok(name);
+  const { html, title } = R.renderNamePage({ snapshot: FIXTURE, slug: name.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(title, `${name.label} — 아직 없는 문서`);
+  assert.equal((html.match(/<h1\b/g) || []).length, 1);
+  assert.equal((html.match(/class="src-cb"/g) || []).length, name.sources.length);
+  assert.equal(/class="src-cb"[^>]*\bchecked\b/.test(html), false, '처음에는 모두 체크 해제');
+  assert.ok(html.includes('문서 준비지'));
+  assert.ok(html.includes('읽은 것만 고른다.'));
+  assert.ok(html.includes('위키백과를 다시 확인하는 중'));
+  const pre = /<pre id="skeleton-text"[^>]*>([\s\S]*?)<\/pre>/.exec(html);
+  assert.ok(pre, 'skeleton pre');
+  const preText = pre[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"');
+  assert.ok(preText.startsWith(`'''${name.label}'''`));
+  assert.ok(preText.includes('== 각주 ==\n{{각주}}'));
+  assert.ok(preText.includes('== 참고 자료 =='));
+  assert.equal(preText.includes('* ['), false, '처음에는 고른 출처가 없어 참고 자료 줄이 없다');
+  for (const sec of FIELDS.find((f) => f.key === name.category_key).sections) {
+    assert.ok(preText.includes(`== ${sec} ==`), sec);
+  }
+  const editHref = `https://ko.wikipedia.org/w/index.php?title=${encodeURIComponent(name.label)}&action=edit&redlink=1`;
+  assert.ok(html.includes(`href="${editHref.replace(/&/g, '&amp;')}"`), '편집 창 링크(이스케이프)');
+  assert.ok(html.includes('위키백과 편집 창 열기'));
+  assert.ok(html.includes('로그인하지 않고 편집하면 편집한 사람의 IP 주소가 공개된다.'));
+  assert.ok(textNodes(html).includes('AI 답변에 나왔다는 것은 문서를 만들 근거가 되지 않는다.'));
+  assert.ok(html.includes('문서 등재 기준'));
+  assert.ok(html.includes('이해 충돌'));
+  const dataRaw = /<script id="skeleton-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+  assert.ok(dataRaw);
+  const data = JSON.parse(dataRaw[1]);
+  assert.equal(data.title, name.label);
+  assert.deepEqual(data.sections, FIELDS.find((f) => f.key === name.category_key).sections);
+  assert.equal(data.wikiEditUrl, editHref);
+  assert.ok(data.week === '2026-12-20');
+  // 출처마다 제목·도메인·질문 링크
+  for (const s of name.sources.slice(0, 3)) {
+    assert.ok(html.includes('GenRank.com 질문 원문 보기'));
+    assert.ok(html.includes(`/ko-kr/q/${encodeURIComponent(s.question_slug)}`));
+  }
+  assert.ok(html.includes(`id="copy-skeleton"`));
+  assert.ok(textNodes(html).includes('같은 답변에 나왔다'));
+  assert.ok(html.includes('class="neighbors"'));
+  assert.ok(html.includes('"@type":"WebPage"'));
+  assert.ok(html.includes('"@type":"BreadcrumbList"'));
+  assert.ok(html.includes(`<link rel="canonical" href="${SITE}/n/${name.slug}">`));
+});
+
+test('이름 페이지: D<2 blank는 출처 부족 안내와 다음 이름 버튼만 있고 복사·편집 버튼이 없다', () => {
+  const name = findBlankWithLowD(FIXTURE);
+  assert.ok(name);
+  const html = R.renderNamePage({ snapshot: FIXTURE, slug: name.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(textNodes(html).includes('출처 부족 — 지금은 쓰지 않는 편이 낫다'));
+  assert.ok(html.includes('출처가 있는 다음 이름 보기'));
+  assert.equal(html.includes('id="copy-skeleton"'), false);
+  assert.equal(html.includes('id="wiki-edit"'), false);
+  assert.equal(html.includes('id="skeleton-text"'), false);
+});
+
+test('이름 페이지: 문서가 생긴 이름(채워짐)과 확인 필요 상태', () => {
+  const filledSnap = clone(FIXTURE);
+  const fakeFilled = findBlankWithD(filledSnap, 2);
+  fakeFilled.wiki = { ...fakeFilled.wiki, status: 'exists', wiki_title: '예시 문서', first_blank_at: '2026-12-13' };
+  const filledHtml = R.renderNamePage({ snapshot: filledSnap, slug: fakeFilled.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(textNodes(filledHtml).includes(`${fakeFilled.label} 문서가 생겼다`));
+  assert.equal(filledHtml.includes('id="prep"'), false);
+  assert.equal(filledHtml.includes('class="cursor"'), false);
+
+  const checkSnap = clone(FIXTURE);
+  const nc = findBlankWithD(checkSnap, 2);
+  nc.wiki = { ...nc.wiki, status: 'needs_check', first_blank_at: null };
+  nc.source_domain_count = 0;
+  const ncHtml = R.renderNamePage({ snapshot: checkSnap, slug: nc.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(textNodes(ncHtml).includes('문서 유무를 확정하지 못해 준비지를 열지 않는다.'));
+  assert.equal(ncHtml.includes('id="prep"'), false);
+});
+
+test('분야 페이지: F2·F3·다른 이름 목록·after로 이름이 바뀐다', () => {
+  const key = FIELDS[0].key;
+  const page = R.renderFieldPage({ snapshot: FIXTURE, fieldKey: key, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(page);
+  const cat = FIXTURE.categories.find((c) => c.key === key);
+  const names = cat.name_ids.map((id) => FIXTURE.names[id]);
+  const blankCount = names.filter((n) => isBlankStatus(n.wiki.status)).length;
+  const txt = textNodes(page.html);
+  assert.ok(txt.includes(`이 분야에서 확인한 이름 ${names.length}개 중 ${blankCount}개는 한국어 위키백과에 문서가 없다.`));
+  assert.ok(txt.includes(`같은 분야의 답변 ${cat.wiki_cited_answers}개가 위키백과를 인용했다.`));
+  assert.ok(page.html.includes(`https://www.genrank.com/ko-kr/c/${key}`));
+  assert.equal(page.html.includes('1위'), false, '순위 번호 없음');
+  assert.equal(page.html.includes('2위'), false);
+  assert.ok(page.html.includes(`aria-current="page"`));
+  const first = R.selectFirstScreenName(FIXTURE, key);
+  const after = R.selectFirstScreenName(FIXTURE, key, { afterSlug: first.name.slug });
+  assert.ok(after && after.name.slug !== first.name.slug);
+  const page2 = R.renderFieldPage({ snapshot: FIXTURE, fieldKey: key, afterSlug: first.name.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(page2.html.includes(`>${after.name.label}<span class="cursor"`) || page2.html.includes(`>${after.name.label}<`));
+  // K가 null인 분야는 F3 문장이 없다
+  const nullK = FIXTURE.categories.find((c) => c.wiki_cited_answers === null);
+  const p3 = R.renderFieldPage({ snapshot: FIXTURE, fieldKey: nullK.key, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(textNodes(p3.html).includes('위키백과를 인용했다'), false);
+  assert.equal(R.renderFieldPage({ snapshot: FIXTURE, fieldKey: 'no-such-field', now: NOW, siteUrl: SITE }), null);
+});
+
+test('분야 페이지: 빈 결과 상태', () => {
+  const snap = clone(FIXTURE);
+  for (const n of Object.values(snap.names)) {
+    if (isBlankStatus(n.wiki.status)) { n.wiki.status = 'exists'; n.wiki.wiki_title = n.label; }
+  }
+  const key = FIELDS[0].key;
+  const page = R.renderFieldPage({ snapshot: snap, fieldKey: key, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(textNodes(page.html).includes('이 분야에서 확인한 이름은 모두 문서가 있거나 확인이 더 필요하다.'));
+  assert.ok(textNodes(page.html).includes('빈 문서가 있는 분야 보기'));
+});
+
+test('질문 페이지: 질문 문장·빈 문서 이름·출처·원문 링크, 빈 질문은 null', () => {
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  const page = R.renderQuestionPage({ snapshot: FIXTURE, slug: q.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(page);
+  assert.ok(page.html.includes(`<h1 class="question">${q.text}</h1>`));
+  assert.ok(page.html.includes(`https://www.genrank.com/ko-kr/q/${q.slug}`));
+  const firstSlug = q.blank_slugs[0];
+  const name = R.findNameBySlug(FIXTURE, firstSlug);
+  assert.ok(page.html.includes(`href="/n/${firstSlug}"`));
+  assert.ok(textNodes(page.html).includes(name.label));
+  assert.ok(page.html.includes('"@type":"WebPage"'));
+  const snap = clone(FIXTURE);
+  snap.questions[q.slug].blank_slugs = [];
+  assert.equal(R.renderQuestionPage({ snapshot: snap, slug: q.slug, now: NOW, siteUrl: SITE }), null);
+  assert.equal(R.renderQuestionPage({ snapshot: FIXTURE, slug: 'no-such-question', now: NOW, siteUrl: SITE }), null);
+});
+
+test('전체 분야 페이지: 12개 분야와 F2 요약', () => {
+  const page = R.renderAllFieldsPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE });
+  for (const f of FIELDS) {
+    assert.ok(page.html.includes(`href="/f/${f.key}"`));
+    assert.ok(page.html.includes(f.name));
+  }
+  assert.ok(textNodes(page.html).includes('개 문서 없음'));
+});
+
+test('about·status·404·500 페이지', () => {
+  const about = R.renderAboutPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(about.includes('이 서비스에 대하여'));
+  assert.ok(about.includes('Claude (Anthropic)'));
+  assert.ok(about.includes('claude-opus-5-6'));
+  assert.ok(about.includes('출처: GenRank.com'));
+  assert.ok(about.includes('CC0'));
+  assert.equal(about.includes('구현 전 확인'), false);
+  assert.ok(about.includes('https://www.genrank.com/api/v2/docs.md'));
+  assert.equal(about.includes('pick'+'le'), false);
+
+  const status = R.renderStatusPage({
+    snapshot: FIXTURE, now: NOW, siteUrl: SITE,
+    envInfo: { keyConfigured: false },
+    refreshLog: [{ at: '2026-12-22T00:00:00Z', status: 'unchanged', week_start: '2026-12-20', calls: 1, code: '' }],
+  }).html;
+  assert.ok(status.includes('2026-12-20 주 측정'));
+  assert.ok(status.includes('가상의 예시 데이터'));
+  assert.ok(status.includes('설정되지 않음'));
+  assert.ok(status.includes('unchanged'));
+  assert.equal(status.includes('grk_'), false);
+
+  const nf = R.renderNotFoundPage({ snapshot: FIXTURE, now: NOW, siteUrl: SITE });
+  assert.equal(nf.status, 404);
+  assert.ok(nf.html.includes('찾는 페이지가 없다'));
+  assert.ok(nf.html.includes('출처: GenRank.com'));
+  const er = R.renderErrorPage({ snapshot: FIXTURE, now: NOW, siteUrl: SITE });
+  assert.equal(er.status, 500);
+  assert.ok(er.html.includes('화면을 만들지 못했다'));
+  assert.ok(er.html.includes('출처: GenRank.com'));
+});
+
+test('sitemap·robots: 모든 이름/빈 질문/분야, Disallow 없음', () => {
+  const xml = R.renderSitemap(FIXTURE, SITE, NOW_IN_WEEK);
+  assert.ok(xml.includes(`<loc>${SITE}/</loc>`));
+  assert.ok(xml.includes(`<loc>${SITE}/f</loc>`));
+  assert.ok(xml.includes(`<loc>${SITE}/about</loc>`));
+  for (const f of FIELDS) assert.ok(xml.includes(`<loc>${SITE}/f/${f.key}</loc>`));
+  const name = Object.values(FIXTURE.names)[0];
+  assert.ok(xml.includes(`<loc>${SITE}/n/${name.slug}</loc>`));
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  assert.ok(xml.includes(`<loc>${SITE}/q/${q.slug}</loc>`));
+  assert.ok(xml.includes('<lastmod>2026-12-22</lastmod>'));
+  const robots = R.renderRobots(SITE);
+  assert.ok(robots.includes('Allow: /'));
+  assert.equal(robots.includes('Disallow: /'), false);
+  assert.ok(robots.includes(`Sitemap: ${SITE}/sitemap.xml`));
+});
+
+test('OG SVG: 1200×630, 출처와 측정 주, 종류별로 내용이 다르다', () => {
+  const name = findBlankWithD(FIXTURE, 2);
+  const svgN = R.renderOgSvg(FIXTURE, 'n', name.slug, { now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(svgN.includes('width="1200" height="630" viewBox="0 0 1200 630"'));
+  assert.ok(svgN.includes(name.label.replace(/&/g, '&amp;')));
+  assert.ok(svgN.includes('출처: GenRank.com · 2026-12-20 주 측정'));
+  const svgF = R.renderOgSvg(FIXTURE, 'f', FIELDS[0].key, { now: NOW_IN_WEEK });
+  assert.ok(svgF.includes(FIELDS[0].name));
+  assert.ok(svgF.includes('확인한 이름'));
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  const svgQ = R.renderOgSvg(FIXTURE, 'q', q.slug, { now: NOW_IN_WEEK });
+  assert.ok(svgQ.includes('문서 없는 이름'));
+  assert.notEqual(svgN, svgF);
+  assert.equal(R.renderOgSvg(FIXTURE, 'n', 'no-such-slug', { now: NOW }), null);
+  assert.equal(R.renderOgSvg(FIXTURE, 'x', name.slug, { now: NOW }), null);
+});
+
+test('금지 문자열·디자인·미채움 표식이 없다', () => {
+  const name = findBlankWithD(FIXTURE, 2);
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  const pages = [
+    R.renderHomePage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderAllFieldsPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderFieldPage({ snapshot: FIXTURE, fieldKey: FIELDS[0].key, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderNamePage({ snapshot: FIXTURE, slug: name.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderQuestionPage({ snapshot: FIXTURE, slug: q.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderAboutPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+    R.renderStatusPage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE }).html,
+  ];
+  const emoji = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+  for (const html of pages) {
+    for (const bad of [...NOT_ALLOWED_CSS, 'style="', 'noindex', '심사', '채점', 'gradient(', 'box-shadow', 'border-left', 'backdrop-filter', 'blur(', 'pick'+'le', '피'+'클', '멘'+'디', 'men'+'dy']) {
+      assert.equal(html.toLowerCase().includes(bad.toLowerCase()), false, `금지 문자열 ${bad}`);
+    }
+    assert.equal(emoji.test(html), false, '이모지 0');
+    assert.equal(html.includes('undefined'), false, 'undefined 표식');
+    assert.equal(html.includes('null'), false, 'null 표식');
+    assert.equal(/\{(?:이름|label|week|M|n|name|slug)\}/.test(textNodes(html)), false, '채워지지 않은 중괄호');
+    assert.equal(/\(\s*\)/.test(textNodes(html)), false, '빈 괄호');
+  }
+});
+
+test('dispatch: 주요 라우트 status 200·본문·헤더', async () => {
+  const base = { snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE, env: {} };
+  const name = findBlankWithD(FIXTURE, 2);
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  const routes = [
+    ['/', 200, '이 문서 준비하기'],
+    ['/f', 200, '분야 12개'],
+    [`/f/${FIELDS[0].key}`, 200, '다른 이름 보기'],
+    [`/n/${name.slug}`, 200, '문서 준비지'],
+    [`/q/${q.slug}`, 200, q.text],
+    ['/about', 200, '이 서비스에 대하여'],
+    ['/status', 200, '상태'],
+    ['/robots.txt', 200, 'Sitemap:'],
+    ['/sitemap.xml', 200, '<urlset'],
+    [`/og/n/${name.slug}.svg`, 200, '<svg'],
+    ['/static/styles.css', 200, '--desk'],
+    ['/static/app.js', 200, 'buildSkeleton'],
+  ];
+  for (const [path, status, needle] of routes) {
+    const res = await dispatch({ ...base, pathname: path });
+    assert.equal(res.status, status, path);
+    assert.ok(String(res.body).includes(needle), `${path} 본문에 ${needle}`);
+    assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+  }
+  const statusRes = await dispatch({ ...base, pathname: '/status' });
+  assert.equal(statusRes.headers['Cache-Control'], 'no-store');
+  const htmlRes = await dispatch({ ...base, pathname: '/' });
+  assert.equal(htmlRes.headers['Cache-Control'], 'public, max-age=300');
+  for (const p of ['/no-such-page', '/f/no-such-field', '/n/no-such-slug', '/q/no-such-slug', '/og/n/no.svg']) {
+    const r = await dispatch({ ...base, pathname: p });
+    assert.equal(r.status, 404, p);
+  }
+  const head = await dispatch({ ...base, pathname: '/', method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.body, '');
+  const post = await dispatch({ ...base, pathname: '/', method: 'POST' });
+  assert.equal(post.status, 405);
+});
+
+test('dispatch: 위키 재확인 API는 저장된 slug만 받고 결과를 JSON으로 돌려준다', async () => {
+  const name = findBlankWithD(FIXTURE, 2);
+  const calls = [];
+  const wikiClient = {
+    async recheckTitle(title) {
+      calls.push(title);
+      return { ok: true, status: 'none', wikiTitle: null, checkedAt: '2026-12-27T13:05:00Z' };
+    },
+  };
+  const base = { snapshot: FIXTURE, now: NOW, siteUrl: SITE, env: {}, wikiClient };
+  const res = await dispatch({ ...base, pathname: `/api/wiki-check/${name.slug}` });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  const j = JSON.parse(res.body);
+  assert.equal(j.ok, true);
+  assert.equal(j.status, 'none');
+  assert.equal(j.label, name.label);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0], name.label);
+
+  const unknown = await dispatch({ ...base, pathname: '/api/wiki-check/not-a-real-slug' });
+  assert.equal(unknown.status, 404);
+  assert.equal(calls.length, 1, '모르는 slug는 위키에 묻지 않는다');
+  assert.equal(JSON.parse(unknown.body).error, 'unknown_slug');
+
+  const failClient = { async recheckTitle() { return { ok: false, error: 'timeout' }; } };
+  const fail = await dispatch({ ...base, wikiClient: failClient, pathname: `/api/wiki-check/${name.slug}` });
+  const fj = JSON.parse(fail.body);
+  assert.equal(fj.ok, false);
+  assert.equal(fj.status, 'needs_check');
+  assert.ok(fj.error);
+
+  const foundClient = { async recheckTitle() { return { ok: true, status: 'exists', wikiTitle: name.label, checkedAt: '2026-12-27T13:06:00Z' }; } };
+  const found = await dispatch({ ...base, wikiClient: foundClient, pathname: `/api/wiki-check/${name.slug}` });
+  const rj = JSON.parse(found.body);
+  assert.equal(rj.status, 'exists');
+  assert.ok(rj.wikiUrl.startsWith('https://ko.wikipedia.org/wiki/'));
+});

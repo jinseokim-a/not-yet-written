@@ -1,0 +1,21 @@
+// 이 서비스가 정한 기준값.
+export const THRESHOLDS = Object.freeze({
+  FIRST_SCREEN_MIN_M: 5, // 첫 화면 후보 최소 M
+  MIN_SOURCE_DOMAINS: 2, // 출처 후보 최소 도메인 수 D
+  PREP_NAMES_PER_FIELD: 10, // 분야마다 준비지 대상 최대 수
+  QUESTIONS_PER_NAME: 3, // 이름당 상위 질문 최대 수
+  NEIGHBORS_PER_NAME: 5, // 이어 줄 문서 최대 수
+  NEIGHBOR_POOL: 10, // 공동언급 상위 후보 수
+  SOURCE_TITLE_MAX: 200,
+  WIKI_BATCH: 50,
+  WIKI_TIMEOUT_MS: 1500,
+  WIKI_SLOW_MS: 1200,
+  API_TIMEOUT_MS: 10000,
+  WIKI_CHECKED_RATIO: 0.95,
+  QUOTA_STOP_RATIO: 0.10,
+  ARCHIVE_EDITIONS: 8,
+  RATE_LIMIT_DEFAULT_PER_MIN: 10,
+  RATE_LIMIT_DEV_PER_MIN: 30,
+  MAX_RETRIES: 3,
+  QUESTIONS_PER_CATEGORY_MAX: 3,
+});

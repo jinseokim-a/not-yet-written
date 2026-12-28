@@ -1,0 +1,63 @@
+// 화면 문구. 모든 함수는 순수 함수다.
+import { eun, formatWeek } from './text.mjs';
+import { isBlankStatus } from './match.mjs';
+
+export const SITE_NAME = '아직 없는 문서';
+export const TAGLINE = 'AI는 부르는데 백과사전에는 없는 이름';
+export const LOGLINE = 'AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 찾아, 오늘 밤 첫 문서를 쓸 준비물을 만든다.';
+export const SOURCE_LABEL = '출처: GenRank.com';
+export const CALC_NOTE = '횟수 합계와 문서 유무 대조는 이 서비스의 계산이다.';
+export const SOURCE_DISCLAIMER = '횟수 합계와 문서 유무 대조는 이 서비스의 계산이다. GenRank.com과 위키미디어 재단이 만들거나 보증한 서비스가 아니다.';
+export const CAUTION_NOTE = 'AI 답변에 나왔다는 것은 문서를 만들 근거가 되지 않는다. 독립된 출처가 충분한지 직접 읽고 판단한다. 이 이름과 이해관계가 있다면 직접 만들지 않는다.';
+
+export const filledSentence = (label) => `${label} 문서가 생겼다.`;
+
+export function f1Sentence({ label, mentions, status }) {
+  if (status === 'exists' || status === 'redirect') return filledSentence(label);
+  const first = `${label}${eun(label)} 최근 4주 AI 답변에 ${mentions}번 나왔다.`;
+  // 동음이의처럼 단정할 수 없는 상태는 모두 확인 필요로 말한다.
+  if (!isBlankStatus(status)) return `${first} 한국어 위키백과 문서 유무는 확인이 더 필요하다.`;
+  const second = status === 'other_lang_only'
+    ? '다른 언어판에는 있지만 한국어 위키백과에는 아직 문서가 없다.'
+    : '한국어 위키백과에는 아직 문서가 없다.';
+  return `${first} ${second}`;
+}
+
+export const f2Sentence = ({ total, blank }) => (
+  `이 분야에서 확인한 이름 ${total}개 중 ${blank}개는 한국어 위키백과에 문서가 없다.`
+);
+export const needsCheckNote = (n) => (n >= 1 ? `확인 필요 ${n}개` : '');
+
+// F3~F5는 값이 1 이상일 때만 문장을 만든다. 모르는 값(null)을 0으로 적지 않는다.
+export const f3Sentence = ({ k }) => (k >= 1 ? `같은 분야의 답변 ${k}개가 위키백과를 인용했다.` : '');
+export const f4Sentence = ({ d }) => (
+  d >= 1 ? `이 이름이 나온 답변은 공식 사이트와 위키백과를 빼고 ${d}개 도메인을 인용했다.` : ''
+);
+export const f5Sentence = ({ r }) => (
+  r >= 1 ? `이미 한국어 위키백과 문서 ${r}개가 이 제목을 링크하고 있다.` : ''
+);
+
+export const notEnoughSourcesTitle = () => '출처 부족 — 지금은 쓰지 않는 편이 낫다';
+export const daysUntilText = (n) => `다음 측정 시작까지 ${n}일`;
+export const newNamesText = (n) => `이번 주 새로 나온 이름 ${n}개`;
+export const weekLabel = formatWeek;
+
+const state = (key, text, actionLabel) => Object.freeze({ key, text, actionLabel });
+
+// text와 actionLabel의 {when}, {week}, {label}은 fillCopy로 채운다.
+export const stateCopy = Object.freeze({
+  empty: state('empty', '이 분야에서 확인한 이름은 모두 문서가 있거나 확인이 더 필요하다.', '빈 문서가 있는 분야 보기'),
+  slow: state('slow', '위키백과 응답이 늦다. {when}에는 문서가 없었다.', '출처 고르기'),
+  apiErrorGenrank: state('apiErrorGenrank', 'GenRank.com에서 새 데이터를 받지 못했다. 마지막으로 받은 주의 결과를 보여 준다.', 'GenRank.com에서 보기'),
+  apiErrorWiki: state('apiErrorWiki', '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.', '위키백과에서 직접 확인'),
+  stale: state('stale', '{week} 주 측정 결과다. 새 측정은 끝난 뒤 평일에 반영된다.', 'GenRank.com에서 최신 상태 보기'),
+  quota: state('quota', '이번 갱신에 쓸 호출을 모두 썼다. {week} 주 결과를 그대로 보여 준다.', '저장된 결과 보기'),
+  recheckNone: state('recheckNone', '지금도 문서가 없다', '위키백과에서 직접 확인'),
+  recheckExists: state('recheckExists', '그사이 {label} 문서가 생겼다', '{label} 문서 보기'),
+  recheckFailed: state('recheckFailed', '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.', '다시 확인'),
+  rechecking: state('rechecking', '위키백과를 다시 확인하는 중', ''),
+});
+
+export function fillCopy(template, values = {}) {
+  return template.replace(/\{(\w+)\}/g, (whole, key) => (values[key] === undefined ? whole : String(values[key])));
+}

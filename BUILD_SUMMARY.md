@@ -1,0 +1,120 @@
+# BUILD SUMMARY — 아직 없는 문서 (GenRank.com 개발·영상 공모전 2027, 개발 트랙)
+
+작성: 2026-12-27 (KST) · 작성자: 김진서 (단독 명의)
+근거 문서: `../PRD.md`(v1.0, 2,560줄), `../00-official-facts.md`
+작업 폴더: `/workspace/contests/genrank-dev-2027/app`
+
+## 1. 한 줄 결과
+
+PRD의 「아직 없는 문서」를 의존성 0개의 Node.js 22 앱으로 구현했다. 저장 스냅샷(없으면 분리된 가상의 예시 스냅샷)에서
+서버 렌더링으로 첫 화면·분야·이름·질문·소개·상태 페이지를 만들고, GenRank.com API v2 갱신 파이프라인(`src/server/genrank.mjs`·`refresh.mjs`),
+한국어 위키백과·위키데이터 대조(`src/server/wikimedia.mjs`), 준비 시점 재확인 API, 위키 문법 뼈대 복사와 편집 창 링크까지 붙였다.
+실제 GenRank.com API 키가 아직 없어 **실응답 갱신은 실행하지 않았고, 화면은 "가상의 예시 데이터" 배너가 붙은 예시 스냅샷으로 검증했다.**
+
+## 2. 구현 파일
+
+```
+app/
+├─ package.json  package-lock 없음(의존성 0)  .gitignore  .dev.vars.example  LICENSE  README.md
+├─ server.mjs                       로컬 HTTP 서버 진입점(.dev.vars 읽기)
+├─ config/
+│  ├─ fields.mjs                    분야 12개(실제 GenRank key) + 분야별 뼈대 문단 제목
+│  └─ thresholds.mjs                M≥5, D≥2, 10개, 3개, 5개, 95%, 한도 예비분 10% 등
+├─ src/core/
+│  ├─ text.mjs                      NFC·조사(은/는·이/가)·HTML 이스케이프·외부 문자열 정제·KST 표기
+│  ├─ count.mjs                     M·T 합(null은 0으로 바꾸지 않음), 필드별 집계
+│  ├─ match.mjs                     문서 유무 판정 규칙 1~9
+│  ├─ sources.mjs                   URL 정규화·등록 도메인·출처 후보(공식 사이트·위키 제외)·D
+│  ├─ change.mjs                    새로 나온 이름·채워짐·방법론 major 비교
+│  ├─ skeleton.mjs                  위키 문법 뼈대, 제목 치환, 편집·열람·역링크·GenRank 원문 URL
+│  ├─ copy.mjs                      F1~F5 문장, 상태 문구 5종+재확인 문구, 출처·주의 상수
+│  └─ quota.mjs                     KST 일요일, 다음 측정일, 오류별 재시도 결정, 분당 제한기, 한도 예비분
+├─ src/server/
+│  ├─ genrank.mjs                   Authorization 헤더를 만드는 유일한 파일. 429 Retry-After·재시도·ETag·한도
+│  ├─ wikimedia.mjs                 위키백과 제목/넘겨주기/동음이의·백링크, 위키데이터 검색/항목, 재확인
+│  ├─ store.mjs                     스냅샷(최근 8개)·ETag 캐시·갱신 로그, SNAPSHOT_PATH/최신 live/예시 순 로드
+│  ├─ refresh.mjs                   주간 갱신 파이프라인(게시 조건·실패 시 이전 에디션 유지)
+│  ├─ render.mjs                    HTML 렌더(레이아웃·홈·분야·전체 분야·이름·질문·소개·상태·404·500·sitemap·robots·OG SVG)
+│  └─ app.mjs                       dispatch 라우터 + HTTP 핸들러 + /api/wiki-check
+├─ src/client/
+│  ├─ styles.css                    PRD 9절 토큰(#E6ECE8/#FCFDFB/#17211C/#B0281F/#17633F/#1F4E79…), 375 우선 2단 1440
+│  └─ app.js                        재확인(1.2초 늦음 문구)·출처 체크→뼈대 갱신·복사(실패 시 글상자)·준비 중 목록(localStorage)
+├─ src/fixtures/snapshot.example.json   가상의 예시 스냅샷(12분야 153이름, 63 빈 문서, 36질문, D≥2 35개)
+├─ scripts/
+│  ├─ build-fixture.mjs             예시 스냅샷 결정적 생성기
+│  ├─ refresh.mjs                   갱신 CLI(키 없음 안내 exit 2, 일요일 호출 0회)
+│  ├─ export-static.mjs             dist/ 정적 배포본(약 410파일: HTML·OG SVG·sitemap·robots·names.json·_headers·404)
+│  ├─ check-copy.mjs                금지 문구·디자인 패턴·미채움 표식·그림 문자 검사
+│  ├─ check-secrets.sh              grk_ 키 형태 문자열 검사(작업 파일·dist·data)
+│  └─ smoke.mjs                     배포/로컬 스모크(14항목)
+├─ functions/api/wiki-check/[slug].js   Cloudflare Pages Function(정적 배포본의 준비 시점 재확인)
+├─ .github/workflows/weekly-refresh.yml 평일 15분 크론 갱신 + 정적 export + Pages 배포 템플릿
+├─ tests/                           core·fixture·genrank·wikimedia·refresh·render + index.js (171 테스트)
+└─ dist/                            예시 스냅샷으로 만든 정적 배포본(생성물, .gitignore)
+```
+
+## 3. PRD P0 대비 완료율
+
+| 번호 | 기능 | 상태 | 근거 |
+|---|---|---|---|
+| P0-1 | 빈 문서 한 장(첫 HTML에 이름·F1·측정 주·두 원문 링크) | 완료 | `render.mjs` `renderHomePage`/`renderSheetMain`, QA "홈 h1…" 8항목, 375×812 주 버튼 위치 통과 |
+| P0-2 | 분야 12개 `/f/{key}`, JS 없이 동작 | 완료 | `config/fields.mjs` 실제 key 12개, QA 칩 클릭·JS 끔 통과 |
+| P0-3 | 위키백과 대조(규칙 1~9, 실패→확인 필요, 대조 시각) | 완료(자동 대조 실서버 확인, 규칙은 단위 테스트) | `core/match.mjs`, `server/wikimedia.mjs`, `/api/wiki-check` 실호출 200 `ok:true, status:'none'` 확인(12-27 22:31 KST), 대조 시각 표시 |
+| P0-4 | 준비지(버튼 1번, 출처 제목·도메인·질문 링크, 공식 사이트·위키 제외) | 완료 | `/n/{slug}` `renderPrepSection`, QA 체크박스 3개·제목·링크 확인 |
+| P0-5 | 준비 시점 재확인(문서 생김 감지·1.2초 늦음·실패 문구) | 완료 | `app.js` `runRecheck`, QA 늦음/실패/문서 생김 3종 통과 |
+| P0-6 | 뼈대 복사(체크한 출처만, 본문 문장 없음, 실패 시 글상자) | 완료 | `core/skeleton.mjs` + `app.js`, QA 클립보드 내용 비교·글상자 통과 |
+| P0-7 | 편집 창 링크(한글·공백·기호 정확 전달, D<2 숨김) | 완료 | QA href 정확 비교, D<2 테스트 |
+| P0-8 | 이어 줄 문서(문서 있는 이름만, 같은 답변 안내) | 완료 | `renderPrepSection` neighbors, QA·단위 테스트 |
+| P0-9 | 주간 변화(새로 나온 이름, 채워짐) | 완료 | `core/change.mjs`, `refresh.mjs`, 홈·분야 표시, fixture에 `new_name_ids` 18개 |
+| P0-10 | 준비 중 목록(새로 고침 유지, 서버 전송 없음, 한 번에 지우기) | 완료 | `app.js` localStorage, QA 3항목 통과 |
+| P0-11 | 이름·분야·질문 페이지 고유 title/desc/og/canonical, sitemap 200 | 완료 | QA 및 단위 테스트, 정적 배포본 스모크 14/14 |
+| P0-12 | 상태 화면 5종(빈 결과·늦음·API 오류·이전 주·한도 소진) | 완료 | 단위 테스트 4종 + QA 늦음·오류·빈 결과(가짜 스냅샷) |
+| P0-13 | 주간 갱신 배치(completed 확인·일요일 0회·실패 시 이전 유지) | 구현·모의 테스트 완료 (실 API 미검증) | `refresh.mjs` + `tests/refresh.test.mjs` 5묶음 |
+| P0-14 | 출처 표시·원문 링크·측정 주 | 완료 | 모든 페이지 푸터·OG SVG·데이터 옆 표기, QA·단위 테스트 |
+| P0-15 | 키 보안(서버 환경변수만, 저장소·번들·HTML·로그 0건) | 완료 | `check-secrets.sh` 통과, `genrank.mjs` 한 곳에서만 Authorization 생성, 스냅샷에 키 없음 테스트 |
+
+P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리기 이슈 링크)은 이번 단계에서 하지 않았다(웹 공유는 `navigator.share`가 있으면 공유 창을 여는 수준만 구현).
+
+## 4. 검증 결과 (2026-12-27 KST)
+
+| 검증 | 명령 | 결과 |
+|---|---|---|
+| 단위·계약·배치·렌더·HTTP | `node --test tests/index.js` | **171 / 171 통과**, 실패 0 (suites 24) |
+| 브라우저 E2E (Playwright Chromium 159) | `python3 qa/qa_e2e.py` | **49 / 49 통과**, 실패 0 — 375×812·1440×900·320/375/390/430 가로 넘침 0·JS 끔 포함 |
+| 동적 서버 스모크 | `node scripts/smoke.mjs http://localhost:8787` | 14 / 14 통과 |
+| 정적 배포본 스모크 | `python3 -m http.server 8788 -d dist` + `node scripts/smoke.mjs http://localhost:8788` | 14 / 14 통과 (파일 약 410개, 3.7MB) |
+| 문구·디자인 금지 검사 | `node scripts/check-copy.mjs` | 통과 (0건) |
+| 키 노출 검사 | `bash scripts/check-secrets.sh` | 통과 (`grk_`+긴 문자열 0건) |
+| 금지어 검사 | `grep -rniE '<조각으로 구성한 패턴>' app` | **0건** (경로·내용·테스트·JSON 포함) |
+| 실제 위키백과 재확인 API | `GET /api/wiki-check/fx-products-baby-boardgames-01` | 200, `{"ok":true,"status":"none",…}` — 실 MediaWiki API 응답 확인 |
+| `npm run refresh` (키 없음) | `node scripts/refresh.mjs` | "GENRANK_API_KEY가 설정되지 않았다…" 안내, exit 2, 호출 0회 |
+| `npm run refresh` (가짜 키, 일요일) | `GENRANK_API_KEY=... node scripts/refresh.mjs` | 일요일(KST) 안내, exit 0, fetch 0회 |
+
+- 스크린샷(`../qa/`): `01-home-375.png`, `01-home-375-full.png`, `02-field-375.png`, `03-name-prep-375.png`, `03-name-prep-375-full.png`, `04-home-1440.png`, `05-name-prep-1440.png`, `06-question-375.png`, `07-status-375.png`, `08-nojs-home-375.png`
+- E2E 결과 JSON: `../qa/qa-e2e-result.json` (49항목 이름·통과 여부·상세)
+
+## 5. 이번 단계에서 하지 않은 것 / 남은 작업
+
+1. **GenRank API 키 발급·설정** (김진서 본인): `https://www.genrank.com/contest` 참가 등록은 되어 있으나 API 키가 볼트에 없다. `https://www.genrank.com/api-key`에서 발급 → `.dev.vars`의 `GENRANK_API_KEY=`에 넣는다(저장소 커밋 금지).
+2. **첫 실제 갱신** (평일 09:00~11:59 KST, 일요일 불가): `npm run refresh` → `data/snapshots/latest.json`(mode live) 생성. 실응답이 PRD 7.1/계약 테스트의 필드와 같은지 첫 호출에서 확인하고, 다르면 `src/server/refresh.mjs`의 어댑터만 고친다. 게시 조건(12분야·95%·D≥2 1개)과 하루 호출 예산(≤529건)을 로그로 확인한다.
+3. **첫 화면·분야 첫 이름 직접 대조**: 갱신 뒤 `/status`와 화면의 첫 이름을 한국어 위키백과에서 사람이 직접 확인하고, 필요하면 `names[id].wiki.checked_by_hand = true`로 표시한다.
+4. **공개 GitHub 저장소**: `app/`을 저장소 루트로 초기 커밋(예: `jinseokim-a/not-yet-written` 공개). `.gitignore`가 `.dev.vars`·`data/`·`dist/`를 제외한다. 제출할 커밋 주소를 기록한다.
+5. **Cloudflare Pages 배포**: `PUBLIC_SITE_URL=https://<project>.pages.dev PUBLIC_REPO_URL=<저장소> npm run export` → `npx wrangler pages deploy dist --project-name=not-yet-written --branch=main`. Pages Functions(`functions/api/wiki-check/[slug].js`)가 함께 올라간다. 로그인하지 않은 브라우저·휴대폰에서 `/`, `/n/…`, `/api/wiki-check/…` 확인.
+6. **주간 갱신 자동화**: GitHub Actions 비밀값 `GENRANK_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`와 변수 `PUBLIC_SITE_URL` 설정. `.github/workflows/weekly-refresh.yml`이 평일 15분마다 갱신·export·배포한다.
+7. **시연 영상**(2분 50초 계획, PRD 13절)과 **작품 소개 글**(최대 3곳), **GenRank 최종 제출**(배포 주소·커밋 주소·영상 주소·작품 설명·도구 표기).
+8. (선택) OG 이미지 PNG 생성, 빈 문서 카드 1080×1350 PNG 저장(P1-1), RSS(P1-3).
+
+## 6. 만든 방법
+
+- AI 코딩 도구: Claude (Anthropic) — Claude Code `claude-opus-5-6` (effort: medium). 기획·PRD·코드·테스트·문서에 사용. 서비스 안에서 언어 모델을 호출하지 않는다.
+- 빌드 로그: `../build-prompts/`(단계별 지시서), `../build-logs/`(Claude Code 출력·오류).
+- 의존 패키지 0개, 외부 글꼴·스크립트 0개.
+
+## 7. 2026-12-28 실데이터 갱신 및 공개 배포
+
+- GenRank.com API v2 실호출로 **2026-12-27 주 측정** 스냅샷(`data/snapshots/latest.json`, mode `live`)을 게시했다. 게시 조건(분야 12개, 위키 대조 95% 이상, 출처 도메인 D≥2 빈 문서 1개 이상)을 통과했다.
+- 결과: 분야 12개(각 50이름) · 고유 이름 **580개** · 빈 문서 **148개**(그중 D≥2 69개) · 질문 54개 · 이번 주 새로 나온 이름 34개 · 채워짐 0개.
+- 문서 유무 대조: 있음 306, 넘겨주기 77, 동음이의 42, 확인 필요 7, 없음 140, 다른 언어판만 8.
+- 실 API 호출: GenRank 요청 190회(분야 48 + overview 86 + 질문 결과 54 + runs·categories 2), 일일 한도 1,000 중 남은 한도 800. 실패 없음. 위키데이터 검색에서 429가 나와 Retry-After 동안 쉬었다.
+- 공개 저장소: https://github.com/jinseokim-a/not-yet-written (`app/`이 루트, `data/`·`dist/`·`.dev.vars`는 올리지 않는다)
+- 배포: Cloudflare Pages `not-yet-written` → https://not-yet-written.pages.dev (정적 `dist/` + Pages Function `/api/wiki-check/[slug]`)
