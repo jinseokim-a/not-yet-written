@@ -96,7 +96,7 @@ User-Agent는 `NotYetWritten/1.0 (article preparation service)` 하나만 쓴다
 
 ## 데이터 갱신
 
-1. `.github/workflows/weekly-refresh.yml`(또는 로컬 `npm run refresh`)이 평일 09:00~11:59 KST에 15분마다 돈다.
+1. GitHub Actions 워크플로 템플릿(`.github/weekly-refresh.yml.example`를 `.github/workflows/weekly-refresh.yml`로 복사) 또는 로컬 `npm run refresh`가 평일 09:00~11:59 KST에 15분마다 돈다.
 2. `GET /runs`에서 저장된 주보다 새로운 주가 `completed`일 때만 갱신을 시작한다.
 3. 분야 목록 → matrix → rankings(이번 주·지난주) → citations → 위키백과·위키데이터 대조 → overview → 질문 결과 → 출처 후보 → 이웃 문서·역링크 순으로 받는다.
 4. 게시 조건: 분야 12개의 matrix·rankings가 모두 있음, 이름의 95% 이상 대조 완료, 서로 다른 도메인 2곳 이상인 빈 문서가 1개 이상.

@@ -118,3 +118,4 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 - 실 API 호출: GenRank 요청 190회(분야 48 + overview 86 + 질문 결과 54 + runs·categories 2), 일일 한도 1,000 중 남은 한도 800. 실패 없음. 위키데이터 검색에서 429가 나와 Retry-After 동안 쉬었다.
 - 공개 저장소: https://github.com/jinseokim-a/not-yet-written (`app/`이 루트, `data/`·`dist/`·`.dev.vars`는 올리지 않는다)
 - 배포: Cloudflare Pages `not-yet-written` → https://not-yet-written.pages.dev (정적 `dist/` + Pages Function `/api/wiki-check/[slug]`)
+- 주간 자동화 템플릿은 GitHub 연결 토큰에 `workflows` 권한이 없어 `.github/workflows/weekly-refresh.yml` 경로로 바로 올리지 못하고 같은 내용을 `.github/weekly-refresh.yml.example`로 올려 두었다. Actions를 켤 때 `.github/workflows/weekly-refresh.yml`로 복사하고 비밀값(`GENRANK_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)과 변수(`PUBLIC_SITE_URL`)를 넣는다.
