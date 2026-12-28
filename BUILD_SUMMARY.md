@@ -25,6 +25,7 @@ app/
 │  ├─ count.mjs                     M·T 합(null은 0으로 바꾸지 않음), 필드별 집계
 │  ├─ match.mjs                     문서 유무 판정 규칙 1~9
 │  ├─ sources.mjs                   URL 정규화·등록 도메인·출처 후보(공식 사이트·위키 제외)·D
+│  ├─ evidence.mjs                  (2차 개선) 인용 도메인·페이지 종류·분야·전체 집계
 │  ├─ change.mjs                    새로 나온 이름·채워짐·방법론 major 비교
 │  ├─ skeleton.mjs                  위키 문법 뼈대, 제목 치환, 편집·열람·역링크·GenRank 원문 URL
 │  ├─ copy.mjs                      F1~F5 문장, 상태 문구 5종+재확인 문구, 출처·주의 상수
@@ -49,7 +50,7 @@ app/
 │  └─ smoke.mjs                     배포/로컬 스모크(14항목)
 ├─ functions/api/wiki-check/[slug].js   Cloudflare Pages Function(정적 배포본의 준비 시점 재확인)
 ├─ .github/workflows/weekly-refresh.yml 평일 15분 크론 갱신 + 정적 export + Pages 배포 템플릿
-├─ tests/                           core·fixture·genrank·wikimedia·refresh·render + index.js (171 테스트)
+├─ tests/                           core·fixture·genrank·wikimedia·refresh·render + index.js (180 테스트, 2차 개선 시점)
 └─ dist/                            예시 스냅샷으로 만든 정적 배포본(생성물, .gitignore)
 ```
 
@@ -79,7 +80,7 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 
 | 검증 | 명령 | 결과 |
 |---|---|---|
-| 단위·계약·배치·렌더·HTTP | `node --test tests/index.js` | **171 / 171 통과**, 실패 0 (suites 24) |
+| 단위·계약·배치·렌더·HTTP | `node --test tests/index.js` | **180 / 180 통과**, 실패 0 (suites 24) — 2차 개선 시점(2026-12-28). 기존 171 + 새 9 |
 | 브라우저 E2E (Playwright Chromium 159) | `python3 qa/qa_e2e.py` | **49 / 49 통과**, 실패 0 — 375×812·1440×900·320/375/390/430 가로 넘침 0·JS 끔 포함 |
 | 동적 서버 스모크 | `node scripts/smoke.mjs http://localhost:8787` | 14 / 14 통과 |
 | 정적 배포본 스모크 | `python3 -m http.server 8788 -d dist` + `node scripts/smoke.mjs http://localhost:8788` | 14 / 14 통과 (파일 약 410개, 3.7MB) |
@@ -119,6 +120,19 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 - 공개 저장소: https://github.com/jinseokim-a/not-yet-written (`app/`이 루트, `data/`·`dist/`·`.dev.vars`는 올리지 않는다)
 - 배포: Cloudflare Pages `not-yet-written` → https://not-yet-written.pages.dev (정적 `dist/` + Pages Function `/api/wiki-check/[slug]`)
 - 주간 자동화 템플릿은 GitHub 연결 토큰에 `workflows` 권한이 없어 `.github/workflows/weekly-refresh.yml` 경로로 바로 올리지 못하고 같은 내용을 `.github/weekly-refresh.yml.example`로 올려 두었다. Actions를 켤 때 `.github/workflows/weekly-refresh.yml`로 복사하고 비밀값(`GENRANK_API_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`)과 변수(`PUBLIC_SITE_URL`)를 넣는다.
-- 검사 결과: `node --test tests/index.js` **171/171** · `bash scripts/check-secrets.sh` 통과(키 형태 0건, data/ 포함) · 금지어(`pickle|피클|멘디|mendy`) src·config·README·BUILD_SUMMARY·dist·배포 HTML 0건. `check-copy`는 src·config·README·BUILD_SUMMARY에서 0건이고, 배포 HTML에서는 14건이 걸렸다 — 모두 GenRank.com 인용 페이지의 실제 제목에 들어 있는 이모지 8건과 '한눈에' 5건(중복 포함; 예: kocca.kr "한눈에 보는 2026년 게임쇼 일정", youtube.com 제목 이모지)으로, 이 서비스가 쓴 문구가 아닌 외부 인용문이라 PRD 10.6에 따라 사람이 읽고 그대로 두었다.
+- 검사 결과: `node --test tests/index.js` **180/180**(2차 개선 시점) · `bash scripts/check-secrets.sh` 통과(키 형태 0건, data/ 포함) · 금지어 4종(대소문자 무시) src·config·README·BUILD_SUMMARY·dist·배포 HTML 0건. `check-copy`는 src·config·README·BUILD_SUMMARY에서 0건이고, 배포 HTML에서는 14건이 걸렸다 — 모두 GenRank.com 인용 페이지의 실제 제목에 들어 있던 그림문자 8건과 특정 금지 문구 6건(중복 포함; 예: kocca.kr의 게임쇼 일정 제목, YouTube 제목)으로, 이 서비스가 쓴 문구가 아닌 외부 인용문이라 PRD 10.6에 따라 사람이 읽고 그대로 두었다.
 - 배포 후 확인: 비로그인 HTTP `GET /` 200, `/n/스팟-잇/` 200, `/api/wiki-check/스팟-잇` 200 `{"ok":true,"status":"none"}`, 없는 slug 404. 프로덕션 대상 `node scripts/smoke.mjs https://not-yet-written.pages.dev` **14/14** 통과. 스크린샷 `../qa/live-home.png`, `../qa/live-name-prep.png`(전체 높이 `-full.png` 포함).
 - 첫 화면·분야 첫 이름을 한국어 위키백과에서 직접 대조: 스팟 잇!(없음) · 할리갈리(있음) · 설악산(있음) · 기생충→기생생물(넘겨주기) · 우봉고·펭귄 얼음 깨기(없음) 모두 자동 대조와 일치.
+
+## 8. 2026-12-28 2차 개선 (R2 — Claude Code claude-opus-5-6, effort high)
+
+- 바꾼 파일: `src/core/evidence.mjs`(새 파일), `src/server/render.mjs`, `src/client/styles.css`, `tests/render.test.mjs`, `README.md`, `BUILD_SUMMARY.md`, `docs/screenshots/*.png`(8장).
+- 근거: 홈·분야·이름의 원고면에 근거 장부(`dl.ledger`)를 두고, 홈·분야에는 옆판(`aside.evidence-side`)으로 인용 출처·질문·이번 주 대조 결과·다시 오면 달라지는 것을 보여 준다.
+- 분야·이름·질문 페이지: 분야 장부와 질문 목록, 인용 도메인·페이지 종류별 건수, 처음 빈 문서로 잡힌 주, 분야·이름·질문별 GenRank.com 원문 링크를 더했다.
+- 디자인: 모바일은 상단 막대 고정, 분야 칩 한 줄, 첫 화면 안의 주 버튼, 위아래로 쌓은 장부. 데스크톱 홈·분야는 원고면과 360px 옆판의 2단이다.
+- 지시서: `../build-prompts/r2_s1_evidence.md`, `r2_s2b_design.md`, `r2_s3_readme.md`.
+- 테스트: `node --test tests/index.js` **180/180** 통과(기존 171 + 새 9). `bash scripts/check-secrets.sh` 통과.
+- `node scripts/check-copy.mjs`: src·config·README·BUILD_SUMMARY 0건. `dist/`의 14건은 7절에 적은 외부 인용 제목이라 그대로 두었고, 이 때문에 명령 자체는 종료 코드 1을 낸다.
+- 배포: https://not-yet-written.pages.dev (2026-12-27 주 측정 스냅샷).
+- 화면 캡처: `docs/screenshots/{mobile,desktop}-{home,field,name,question}.png`. `../qa/shoot_r2.py`로 배포 주소를 찍었고, 8화면 모두 가로 넘침 0, 콘솔·페이지 오류 0건이었다.
+- 남은 점: 갱신이 실패해도 저장본에는 실패 상태가 적히지 않아 API 오류·한도 소진 배너는 실제 실패 때 뜨지 않는다. 실패는 지난 측정 주 배너와 `/status` 기록으로만 보인다.

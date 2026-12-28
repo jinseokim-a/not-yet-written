@@ -7,6 +7,9 @@ import { dispatch } from '../src/server/app.mjs';
 import { FIELDS } from '../config/fields.mjs';
 import { THRESHOLDS } from '../config/thresholds.mjs';
 import { isBlankStatus } from '../src/core/match.mjs';
+import {
+  blankNamesForField, fieldLedger, pickEvidenceSources, snapshotLedger, sourceDomainCounts, sourceHostCounts, sourceTypeCounts,
+} from '../src/core/evidence.mjs';
 import { NOT_ALLOWED_CSS } from './render_helpers.mjs';
 
 const FIXTURE = JSON.parse(readFileSync(fileURLToPath(new URL('../src/fixtures/snapshot.example.json', import.meta.url)), 'utf8'));
@@ -126,6 +129,8 @@ test('이름 페이지: 준비지·출처 체크박스·초기 뼈대·편집 �
   assert.ok(html.includes(`id="copy-skeleton"`));
   assert.ok(textNodes(html).includes('같은 답변에 나왔다'));
   assert.ok(html.includes('class="neighbors"'));
+  assert.equal(html.includes('이 문서 준비하기'), false, '준비지 안에서는 자기 자신으로 가는 버튼을 두지 않는다');
+  assert.ok(html.includes('다른 이름 보기'));
   assert.ok(html.includes('"@type":"WebPage"'));
   assert.ok(html.includes('"@type":"BreadcrumbList"'));
   assert.ok(html.includes(`<link rel="canonical" href="${SITE}/n/${name.slug}">`));
@@ -390,4 +395,164 @@ test('dispatch: 위키 재확인 API는 저장된 slug만 받고 결과를 JSON�
   const rj = JSON.parse(found.body);
   assert.equal(rj.status, 'exists');
   assert.ok(rj.wikiUrl.startsWith('https://ko.wikipedia.org/wiki/'));
+});
+
+// ── 근거 노출 ──
+const src = (domain, type = 'other', n = 1) => ({ url: `https://${domain}/${n}`, domain, type, title: `${domain} ${n}` });
+const sectionOf = (html, cls) => new RegExp(`<section class="[^"]*\\b${cls}\\b[\\s\\S]*?</section>`).exec(html)?.[0] || '';
+const ledgerValue = (html, term) => {
+  const m = new RegExp(`<dt>${term}</dt><dd>([\\s\\S]*?)</dd>`).exec(html);
+  return m ? stripTags(m[1]).trim() : '';
+};
+
+test('evidence: 도메인·종류 건수는 많은 순, 같으면 사전순', () => {
+  const sources = [src('b.com', 'media'), src('c.com', 'community'), src('a.com', 'mystery'), src('c.com', 'community', 2), src('d.com', null)];
+  assert.deepEqual(sourceDomainCounts(sources), [
+    { domain: 'c.com', count: 2 }, { domain: 'a.com', count: 1 }, { domain: 'b.com', count: 1 }, { domain: 'd.com', count: 1 },
+  ]);
+  assert.deepEqual(sourceHostCounts(sources, 1), [{ domain: 'c.com', count: 2 }]);
+  assert.deepEqual(sourceTypeCounts(sources), [
+    { type: 'community', label: '커뮤니티', count: 2 },
+    { type: 'other', label: '기타', count: 2 },
+    { type: 'media', label: '언론·매체', count: 1 },
+  ]);
+  assert.deepEqual(sourceDomainCounts([]), []);
+  assert.deepEqual(sourceTypeCounts(undefined), []);
+});
+
+test('evidence: 출처 예시는 서로 다른 도메인이 먼저, genrank.com은 맨 뒤', () => {
+  const sources = [src('genrank.com'), src('a.com'), src('a.com', 'other', 2), src('b.com')];
+  const urls = (max) => pickEvidenceSources({ sources }, max).map((s) => s.url);
+  assert.deepEqual(urls(), ['https://a.com/1', 'https://b.com/1', 'https://a.com/2', 'https://genrank.com/1']);
+  assert.deepEqual(urls(2), ['https://a.com/1', 'https://b.com/1']);
+  assert.equal(pickEvidenceSources({ sources })[0], sources[1], '원래 source 객체를 돌려준다');
+  assert.deepEqual(pickEvidenceSources({}), []);
+});
+
+test('evidence: 장부 숫자는 스냅샷에서 센 값과 같다', () => {
+  const names = Object.values(FIXTURE.names);
+  const blanks = names.filter((n) => isBlankStatus(n.wiki.status));
+  const openQuestions = Object.values(FIXTURE.questions).filter((q) => q.blank_slugs.length > 0);
+  assert.deepEqual(snapshotLedger(FIXTURE), {
+    fields: 12,
+    total: names.length,
+    blank: blanks.length,
+    withSources: blanks.filter((n) => n.source_domain_count >= 2).length,
+    newNames: FIXTURE.new_name_ids.length,
+    filled: 0,
+    questions: openQuestions.length,
+    sourcePages: blanks.reduce((sum, n) => sum + n.sources.length, 0),
+    sourceDomains: new Set(blanks.flatMap((n) => n.sources.map((s) => s.domain))).size,
+  });
+  const key = FIELDS[0].key;
+  const fieldBlanks = R.namesForField(FIXTURE, key).filter((n) => isBlankStatus(n.wiki.status));
+  assert.deepEqual(blankNamesForField(FIXTURE, key), fieldBlanks);
+  assert.deepEqual(fieldLedger(FIXTURE, key), {
+    total: R.namesForField(FIXTURE, key).length,
+    blank: fieldBlanks.length,
+    withSources: fieldBlanks.filter((n) => n.source_domain_count >= 2).length,
+    questions: openQuestions.filter((q) => q.category_key === key).length,
+  });
+  assert.deepEqual(fieldLedger(FIXTURE, 'no-such-field'), { total: 0, blank: 0, withSources: 0, questions: 0 });
+});
+
+test('홈: 근거 장부·출처 예시·질문·대조 결과·다시 올 이유가 있다', () => {
+  const { name } = firstCandidate();
+  const { html } = R.renderHomePage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(html.includes('<dl class="ledger" aria-label="근거">'));
+  assert.equal(ledgerValue(html, '최근 4주 AI 답변'), `${name.mentions_4w}번`);
+  assert.equal(ledgerValue(html, '이 답변이 인용한 곳'), `${name.source_domain_count}개 도메인 · ${name.sources.length}개 페이지`);
+
+  const side = sectionOf(html, 'side-sources');
+  for (const d of sourceHostCounts(name.sources)) assert.ok(side.includes(`${d.domain} <b>${d.count}</b>`), d.domain);
+  for (const s of pickEvidenceSources(name)) {
+    assert.ok(side.includes(`href="${s.url}" target="_blank" rel="noopener noreferrer"`), s.url);
+    assert.ok(side.includes(`href="/q/${s.question_slug}"`));
+  }
+  const questions = sectionOf(html, 'side-questions');
+  for (const q of name.questions) {
+    assert.ok(questions.includes(`href="/q/${q.slug}"`));
+    assert.ok(questions.includes(`https://www.genrank.com/ko-kr/q/${q.slug}`));
+  }
+  assert.ok(html.includes(`https://www.genrank.com/ko-kr/c/${FIELDS[0].key}`));
+
+  const total = snapshotLedger(FIXTURE);
+  const ledger = sectionOf(html, 'side-ledger');
+  assert.ok(ledger.includes('이번 주 대조 결과'));
+  assert.equal(ledgerValue(ledger, '확인한 이름'), `${total.total}개`);
+  assert.equal(ledgerValue(ledger, '문서 없음'), `${total.blank}개`);
+  assert.equal(ledgerValue(ledger, '이번 주 채워진 이름'), '0개');
+  assert.ok(sectionOf(html, 'side-revisit').includes('다시 오면 달라지는 것'));
+  assert.ok(html.includes('이번 주에 새로 채워진 문서는 없다.'));
+
+  const main = /<main[^>]*>([\s\S]*?)<\/main>/.exec(html)[1];
+  const length = textNodes(main).replace(/\s+/g, ' ').trim().length;
+  assert.ok(length >= 800, `본문 ${length}자`);
+});
+
+test('홈: 후보가 없거나 채워진 이름이 있어도 옆판이 깨지지 않는다', () => {
+  const snap = clone(FIXTURE);
+  snap.filled_name_ids = [Object.keys(snap.names)[0]];
+  snap.new_name_ids = [];
+  snap.edition.previous_week = null;
+  for (const n of Object.values(snap.names)) n.wiki.status = 'exists';
+  const { html } = R.renderHomePage({ snapshot: snap, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.equal(html.includes('side-sources'), false);
+  assert.equal(html.includes('side-questions'), false);
+  assert.ok(html.includes('이번 주 대조 결과'));
+  assert.ok(html.includes('이번 주에 문서가 새로 생긴 이름 1개'));
+  assert.equal(/undefined|null/.test(html), false);
+});
+
+test('분야: K가 없어도 분야 원문 링크·장부·질문 목록이 있다', () => {
+  const { key } = FIXTURE.categories.find((c) => c.wiki_cited_answers === null);
+  const { html } = R.renderFieldPage({ snapshot: FIXTURE, fieldKey: key, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(html.includes(`href="https://www.genrank.com/ko-kr/c/${key}"`));
+  assert.ok(html.includes('GenRank.com 분야 원문 보기'));
+  const ledger = /<dl class="ledger ledger-field">[\s\S]*?<\/dl>/.exec(html)[0];
+  const counts = fieldLedger(FIXTURE, key);
+  assert.equal(ledgerValue(ledger, '확인한 이름'), `${counts.total}개`);
+  assert.equal(ledgerValue(ledger, '이 분야 질문'), `${counts.questions}개`);
+  const list = sectionOf(html, 'field-questions');
+  assert.ok(list.includes(`이 분야의 질문 ${counts.questions}개`));
+  const q = Object.values(FIXTURE.questions).find((x) => x.category_key === key && x.blank_slugs.length > 0);
+  assert.ok(list.includes(`href="/q/${q.slug}"`));
+  assert.ok(list.includes(`https://www.genrank.com/ko-kr/q/${q.slug}`));
+  assert.ok(html.includes('class="evidence-side"'));
+  assert.match(sectionOf(html, 'other-names'), /최근 4주 AI 답변 \d+번 · 인용 도메인 \d+곳/);
+});
+
+test('출처를 확인하지 않은 이름은 0곳으로 적지 않는다', () => {
+  const snap = clone(FIXTURE);
+  const key = FIELDS[0].key;
+  const other = blankNamesForField(snap, key).find((n) => n.slug !== firstCandidate(snap, key).name.slug);
+  Object.assign(other, { sources: [], source_domains: [], source_domain_count: 0, sources_checked: false, questions: [] });
+  const field = R.renderFieldPage({ snapshot: snap, fieldKey: key, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.ok(sectionOf(field, 'other-names').includes('인용 도메인 확인 전'));
+  const page = R.renderNamePage({ snapshot: snap, slug: other.slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+  assert.equal(ledgerValue(page, '이 답변이 인용한 곳'), '출처 후보 확인 전');
+  assert.equal(page.includes('<dt>이 이름이 나온 질문</dt>'), false);
+  assert.equal(page.includes('질문 원문 보기</a>'), false);
+});
+
+test('이름: 인용 도메인·종류와 질문마다 GenRank.com 원문 링크', () => {
+  const name = findBlankWithD(FIXTURE, 2);
+  const { html } = R.renderNamePage({ snapshot: FIXTURE, slug: name.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(html.includes(`인용 도메인 ${name.source_domain_count}곳: `));
+  const [type] = sourceTypeCounts(name.sources);
+  assert.ok(html.includes(`인용 페이지 종류: ${type.label} ${type.count}건`));
+  assert.ok(html.includes(`${name.wiki.first_blank_at} 주 대조에서 처음 빈 문서로 잡힌 이름이다.`));
+  assert.equal(html.includes('이번 주 새로 확인된 이름이다.'), name.new_this_week);
+  const links = sectionOf(html, 'q-links');
+  for (const q of name.questions) assert.ok(links.includes(`https://www.genrank.com/ko-kr/q/${q.slug}`));
+});
+
+test('질문: 분야 원문과 이름별 원문 링크·인용 도메인', () => {
+  const q = Object.values(FIXTURE.questions).find((x) => x.blank_slugs.length > 0);
+  const { html } = R.renderQuestionPage({ snapshot: FIXTURE, slug: q.slug, now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(html.includes(`https://www.genrank.com/ko-kr/c/${q.category_key}`));
+  for (const slug of q.blank_slugs) {
+    assert.ok(html.includes(`https://www.genrank.com/ko-kr/e/${encodeURIComponent(slug)}`));
+    assert.ok(html.includes(`인용 도메인 ${R.findNameBySlug(FIXTURE, slug).source_domain_count}곳`));
+  }
 });

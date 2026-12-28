@@ -14,11 +14,19 @@ import {
   buildWikiSkeleton, wikiEditUrl, wikiPageUrl, wikiBacklinksUrl, wikiSearchUrl,
   genrankEntityUrl, genrankCategoryUrl, genrankQuestionUrl,
 } from '../core/skeleton.mjs';
+import {
+  fieldLedger, pickEvidenceSources, questionsForField, snapshotLedger,
+  sourceDomainCount, sourceHostCounts, sourceTypeCounts,
+} from '../core/evidence.mjs';
 
 const esc = (s) => escapeHtml(s == null ? '' : String(s));
 const attr = esc;
 const isHttp = (u) => typeof u === 'string' && /^https?:\/\//i.test(u);
 const safeHref = (u) => (isHttp(u) ? u : '#');
+// text는 이미 이스케이프된 HTML로 받는다.
+const extLink = (url, text, cls = '') => (
+  `<a${cls ? ` class="${cls}"` : ''} href="${attr(safeHref(url))}" target="_blank" rel="noopener noreferrer">${text}</a>`
+);
 
 export function defaultSiteUrl() {
   return (process.env.PUBLIC_SITE_URL || 'http://localhost:8787').replace(/\/+$/, '');
@@ -36,11 +44,21 @@ const safeJson = (obj) => JSON.stringify(obj)
 const chars = (s) => [...String(s == null ? '' : s)];
 const isLongName = (label) => chars(label).length >= 13;
 
-const sourceDomainCount = (name) => (
-  typeof name?.source_domain_count === 'number'
-    ? name.source_domain_count
-    : Array.isArray(name?.source_domains) ? name.source_domains.length
-      : new Set((name?.sources || []).map((s) => s.domain)).size
+// 출처를 아직 확인하지 않은 이름은 0곳으로 적지 않는다.
+const domainCountText = (name) => (
+  name.sources_checked === false && !(name.sources || []).length
+    ? '인용 도메인 확인 전'
+    : `인용 도메인 ${sourceDomainCount(name)}곳`
+);
+
+const hasQuestionPage = (snapshot, slug) => (snapshot.questions?.[slug]?.blank_slugs || []).length > 0;
+
+// rows는 [라벨, 값 HTML] 쌍이다. 값이 비면 그 행을 뺀다.
+const renderLedger = (rows, { cls = 'ledger', label = '' } = {}) => (
+  `<dl class="${cls}"${label ? ` aria-label="${attr(label)}"` : ''}>${rows
+    .filter(([, value]) => value)
+    .map(([term, value]) => `<div class="ledger-row"><dt>${esc(term)}</dt><dd>${value}</dd></div>`)
+    .join('')}</dl>`
 );
 
 export function namesForField(snapshot, key) {
@@ -48,6 +66,8 @@ export function namesForField(snapshot, key) {
   if (!cat) return [];
   return (cat.name_ids || []).map((id) => snapshot.names[id]).filter(Boolean);
 }
+
+const newNamesOf = (snapshot) => (snapshot.new_name_ids || []).map((id) => snapshot.names[id]).filter(Boolean);
 
 export function categoryByKey(snapshot, key) {
   return snapshot.categories.find((c) => c.key === key) || null;
@@ -141,7 +161,6 @@ function renderFooter(env = process.env) {
   return `<footer class="foot"><div class="foot-in">
 <p class="source"><a href="https://www.genrank.com" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a></p>
 <p class="disclaimer">${esc(SOURCE_DISCLAIMER)}</p>
-<p class="disclaimer">${esc(CALC_NOTE)}</p>
 <nav class="foot-nav" aria-label="안내"><a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a>${repoLink}</nav>
 </div></footer>`;
 }
@@ -211,12 +230,33 @@ function wikiStatusLine(name) {
   return `${esc(text)} · ${esc(checked)} · ${esc(hand)} · <a href="${attr(href)}" target="_blank" rel="noopener noreferrer">직접 확인</a>`;
 }
 
-function genrankLine(name, week) {
-  const partial = name.partial_surface ? ' · 일부 표면 값 없음' : '';
-  return `최근 4주 AI 답변 <strong>${esc(name.mentions_4w)}번</strong> · ${esc(week)} 주 측정 · <a href="${attr(genrankEntityUrl(name.slug))}" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a>${partial}`;
+function renderNameLedger({ name, fieldKey, week }) {
+  const sources = name.sources || [];
+  const questions = name.questions || [];
+  let cited = '';
+  if (sources.length) cited = `${sourceDomainCount(name)}개 도메인 · ${sources.length}개 페이지`;
+  else if (name.sources_checked === false) cited = '출처 후보 확인 전';
+  else if (isBlankStatus(name.wiki?.status)) cited = '인용 페이지 없음';
+
+  const originals = [
+    extLink(genrankEntityUrl(name.slug), 'GenRank.com에서 보기'),
+    extLink(genrankCategoryUrl(fieldKey), '분야 원문 보기'),
+  ];
+  if (questions.length) originals.push(extLink(genrankQuestionUrl(questions[0].slug), '질문 원문 보기'));
+
+  return renderLedger([
+    ['최근 4주 AI 답변', name.mentions_4w == null
+      ? ''
+      : `<strong>${esc(name.mentions_4w)}번</strong>${name.partial_surface ? ' · 일부 표면 값 없음' : ''}`],
+    ['이 답변이 인용한 곳', cited],
+    ['이 이름이 나온 질문', questions.length ? `${questions.length}개` : ''],
+    ['한국어 위키백과', wikiStatusLine(name)],
+    ['측정 주', `${esc(week)} 주 측정`],
+    ['GenRank.com 원문', originals.join(' · ')],
+  ], { label: '근거' });
 }
 
-function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked = false }) {
+function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked = false, selfPage = false }) {
   const week = snapshot.edition.week_start;
   const status = name.wiki?.status;
   const blank = isBlankStatus(status);
@@ -239,7 +279,10 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
   let actions;
   let extra = '';
   if (blank && D >= THRESHOLDS.MIN_SOURCE_DOMAINS && name.sources_checked !== false) {
-    actions = `<a class="primary" href="${nameHref(name.slug)}">이 문서 준비하기</a><a class="secondary" href="${fieldHref(fieldKey)}?after=${encodeURIComponent(name.slug)}">다른 이름 보기</a>`;
+    // 문서 준비지 안에서는 자기 자신으로 가는 버튼을 빼고, 다음 이름만 보여 준다.
+    actions = selfPage
+      ? `<a class="secondary" href="${fieldHref(fieldKey)}?after=${encodeURIComponent(name.slug)}">다른 이름 보기</a>`
+      : `<a class="primary" href="${nameHref(name.slug)}">이 문서 준비하기</a><a class="secondary" href="${fieldHref(fieldKey)}?after=${encodeURIComponent(name.slug)}">다른 이름 보기</a>`;
   } else if (blank) {
     extra = `<p class="state state-caution">${esc(notEnoughSourcesTitle())}</p>`;
     actions = `<a class="primary" href="${fieldHref(fieldKey)}?after=${encodeURIComponent(name.slug)}">출처가 있는 다음 이름 보기</a><a class="secondary" href="${fieldHref(fieldKey)}">분야의 다른 이름 보기</a>`;
@@ -257,14 +300,86 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
   return `<article class="sheet" aria-labelledby="sheet-name">
 <h1 id="sheet-name" class="name${longCls}">${esc(label)}${cursor}</h1>
 <p class="conclusion">${conclusion}</p>
-<div class="evidence">
-<p class="ev ev-genrank">${genrankLine(name, week)}</p>
-<p class="ev ev-wiki">${wikiStatusLine(name)}</p>
-${auto}
-</div>
 ${extra}
 <div class="actions">${actions}</div>
+<div class="evidence">
+${renderNameLedger({ name, fieldKey, week })}
+${auto}
+</div>
 </article>`;
+}
+
+function renderSideSources({ snapshot, name, fieldKey, week }) {
+  const sources = name.sources || [];
+  let content = '<p class="hint">이 이름이 나온 답변의 인용 페이지가 아직 없다.</p>';
+  if (sources.length) {
+    const domains = sourceHostCounts(sources)
+      .map((d) => `<span class="domain-chip">${esc(d.domain)} <b>${d.count}</b></span>`).join(' ');
+    const items = pickEvidenceSources(name).map((s) => {
+      const question = hasQuestionPage(snapshot, s.question_slug)
+        ? ` <a class="src-q" href="${questionHref(s.question_slug)}">이 질문의 빈 문서</a>`
+        : '';
+      const domainTag = s.title && s.title !== s.domain ? ` <span class="src-domain">${esc(s.domain)}</span>` : '';
+      return `<li>${extLink(s.url, esc(s.title || s.url))}${domainTag}${question}</li>`;
+    }).join('');
+    // 횟수는 4주 합계지만 인용 페이지는 이번 측정 주의 답변에서만 모으므로 기간을 나눠 적는다.
+    content = `<p class="side-lead">최근 4주 AI 답변에 ${esc(name.mentions_4w)}번 나왔고, ${esc(week)} 주 답변이 인용한 ${sources.length}개 페이지 · ${sourceDomainCount(name)}개 도메인을 모았다.</p>
+<p class="domain-line">${domains}</p>
+<ul class="evidence-sources">${items}</ul>`;
+  }
+  return `<section class="side-block side-sources" aria-labelledby="side-sources-title"><h2 id="side-sources-title">이 발견을 뒷받침하는 출처</h2>
+${content}
+<p class="hint">${esc(week)} 주 측정 · ${extLink(genrankCategoryUrl(fieldKey), 'GenRank.com 분야 원문 보기')}</p>
+</section>`;
+}
+
+function renderSideQuestions({ snapshot, name }) {
+  const questions = name.questions || [];
+  if (!questions.length) return '';
+  const items = questions.map((q) => {
+    const text = hasQuestionPage(snapshot, q.slug)
+      ? `<a href="${questionHref(q.slug)}">${esc(q.text)}</a>`
+      : esc(q.text);
+    return `<li>${text} ${extLink(genrankQuestionUrl(q.slug), 'GenRank.com 질문 원문', 'src-q')}</li>`;
+  }).join('');
+  return `<section class="side-block side-questions" aria-labelledby="side-questions-title"><h2 id="side-questions-title">이 이름이 나온 질문</h2>
+<ul class="question-links">${items}</ul>
+</section>`;
+}
+
+// 홈과 분야 페이지에서 원고면 옆에 놓는다. 고른 이름이 없으면 이름에 딸린 두 칸을 뺀다.
+export function renderEvidencePanels({
+  snapshot, name = null, fieldKey, week, nextDays = daysUntilNextMeasurement(new Date()),
+}) {
+  const total = snapshotLedger(snapshot);
+  const newNames = newNamesOf(snapshot);
+  const previousWeek = snapshot.edition?.previous_week;
+  const ledger = renderLedger([
+    ['분야', `${total.fields}개`],
+    ['확인한 이름', `${total.total}개`],
+    ['문서 없음', `${total.blank}개`],
+    [`출처 도메인 ${THRESHOLDS.MIN_SOURCE_DOMAINS}곳 이상`, `${total.withSources}개`],
+    ['이번 주 새로 나온 이름', `${total.newNames}개`],
+    ['이번 주 채워진 이름', `${total.filled}개`],
+    ['이번 주 질문', `${total.questions}개`],
+    ['측정 주', esc(week)],
+  ], { cls: 'ledger ledger-total' });
+  const newLine = newNames.length
+    ? `<p>지난주${previousWeek ? `(${esc(previousWeek)})` : ''} 목록에 없던 이름 ${newNames.length}개가 이번 주에 새로 들어왔다. <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a></p>`
+    : '';
+
+  return `<aside class="evidence-side" aria-label="근거와 출처">
+${name ? renderSideSources({ snapshot, name, fieldKey, week }) : ''}
+${name ? renderSideQuestions({ snapshot, name }) : ''}
+<section class="side-block side-ledger" aria-labelledby="side-ledger-title"><h2 id="side-ledger-title">이번 주 대조 결과</h2>
+${ledger}
+</section>
+<section class="side-block side-revisit" aria-labelledby="side-revisit-title"><h2 id="side-revisit-title">다시 오면 달라지는 것</h2>
+<p>${esc(daysUntilText(nextDays))} — 새 측정이 끝나면 평일에 반영되고, 첫 후보와 새로 나온 이름이 바뀐다.</p>
+${newLine}
+<p>준비 중 목록은 브라우저에 남고(로그인 없음), 매주 갱신이 끝난 뒤 다시 열면 새로 나온 이름을 따로 모아 보여 준다. <a href="/status">갱신 상태</a> · <a href="/about">계산 방법</a></p>
+</section>
+</aside>`;
 }
 
 function siteJsonLd(siteUrl) {
@@ -311,20 +426,30 @@ ${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href=
 </article>`;
   }
 
-  const newNames = (snapshot.new_name_ids || []).map((id) => snapshot.names[id]).filter(Boolean);
+  const newNames = newNamesOf(snapshot);
   const newBlock = newNames.length
     ? `<p class="news-line">${esc(newNamesText(newNames.length))} · <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a></p>`
     : '';
 
-  const body = `<p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
+  const filledCount = (snapshot.filled_name_ids || []).length;
+  const filledLine = filledCount ? `이번 주에 문서가 새로 생긴 이름 ${filledCount}개` : '이번 주에 새로 채워진 문서는 없다.';
+
+  const body = `<div class="frontpage">
+<div class="frontpage-main">
+<p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
+<p class="lead lead-home">한국어 위키백과를 GenRank.com AI 답변 데이터와 대조해, AI가 자주 부르는데 위키백과에는 문서가 없는 이름을 찾는다. ${esc(week)} 주 측정 · 출처: GenRank.com</p>
 ${renderChips(null, { home: true })}
 ${sheet}
 <section class="news" aria-label="이번 주 소식">
 ${newBlock}
+<p class="news-line">${esc(filledLine)}</p>
 <p class="news-line">${esc(daysUntilText(state.nextDays))}</p>
 <p class="hint">결과는 측정이 끝난 뒤 평일에 반영된다.</p>
 ${state.fixture && state.stale ? `<p class="hint">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></p>` : ''}
-</section>`;
+</section>
+</div>
+${renderEvidencePanels({ snapshot, name: pick?.name, fieldKey, week, nextDays: state.nextDays })}
+</div>`;
 
   const title = `${SITE_NAME} — AI는 부르는데 백과사전에는 없는 이름`;
   const description = `${LOGLINE} 출처: GenRank.com`;
@@ -366,11 +491,21 @@ export function renderFieldPage({ snapshot, fieldKey, afterSlug = null, now = ne
 
   const pick = selectFirstScreenName(snapshot, fieldKey, { afterSlug });
 
+  const counts = fieldLedger(snapshot, fieldKey);
+  const fieldLedgerBlock = renderLedger([
+    ['확인한 이름', `${counts.total}개`],
+    ['문서 없음', `${counts.blank}개`],
+    [`출처 도메인 ${THRESHOLDS.MIN_SOURCE_DOMAINS}곳 이상`, `${counts.withSources}개`],
+    ['이 분야 질문', `${counts.questions}개`],
+  ], { cls: 'ledger ledger-field' });
+
   const fieldHead = `<div class="field-head">
 <p class="eyebrow">${esc(field.name)}</p>
 <p class="conclusion conclusion-field">${esc(f2Sentence({ total, blank: blankCount }))}</p>
 ${summary.needsCheck >= 1 ? `<p class="hint">${esc(needsCheckNote(summary.needsCheck))}</p>` : ''}
 ${K != null && K >= 1 ? `<p class="ev ev-genrank">${esc(f3Sentence({ k: K }))} 한 주 기준 · ${esc(week)} 주 측정 · <a href="${attr(genrankCategoryUrl(fieldKey))}" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a></p>` : ''}
+<p class="ev ev-genrank">${esc(week)} 주 측정 · ${extLink(genrankCategoryUrl(fieldKey), 'GenRank.com 분야 원문 보기')}</p>
+${fieldLedgerBlock}
 </div>`;
 
   const sheet = pick
@@ -381,7 +516,7 @@ ${K != null && K >= 1 ? `<p class="ev ev-genrank">${esc(f3Sentence({ k: K }))} �
   const otherList = otherBlank.length
     ? `<section class="other-names" aria-labelledby="other-title">
 <h2 id="other-title">이 분야에서 문서가 없는 다른 이름</h2>
-<ul class="name-links">${otherBlank.slice(0, 20).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">최근 4주 AI 답변 ${esc(n.mentions_4w)}번</span></li>`).join('')}</ul>
+<ul class="name-links">${otherBlank.slice(0, 20).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">최근 4주 AI 답변 ${esc(n.mentions_4w)}번 · ${esc(domainCountText(n))}</span></li>`).join('')}</ul>
 </section>`
     : '';
 
@@ -390,12 +525,26 @@ ${K != null && K >= 1 ? `<p class="ev ev-genrank">${esc(f3Sentence({ k: K }))} �
     ? `<section class="news" aria-label="이번 주 새로 나온 이름"><h2>${esc(newNamesText(newOnes.length))}</h2><ul class="links">${newOnes.slice(0, 8).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a></li>`).join('')}</ul><p class="hint">지난주 확인 목록에 없던 이름이다.</p></section>`
     : '';
 
-  const body = `${renderChips(fieldKey)}
+  const questions = questionsForField(snapshot, fieldKey);
+  const questionsBlock = questions.length
+    ? `<section class="field-questions" aria-labelledby="field-questions-title">
+<h2 id="field-questions-title">이 분야의 질문 ${questions.length}개</h2>
+<ul class="question-links">${questions.slice(0, 8).map((q) => `<li><a href="${questionHref(q.slug)}">${esc(q.text)}</a> <span class="muted">문서 없는 이름 ${q.blank_slugs.length}개</span> · ${extLink(genrankQuestionUrl(q.slug), 'GenRank.com 원문', 'src-q')}</li>`).join('')}</ul>
+</section>`
+    : '';
+
+  const body = `<div class="frontpage">
+<div class="frontpage-main">
+${renderChips(fieldKey)}
 ${fieldHead}
 ${sheet}
 ${otherList}
+${questionsBlock}
 ${newBlock}
-<section class="news" aria-label="다음 측정"><p class="news-line">${esc(daysUntilText(state.nextDays))}</p><p class="hint">결과는 측정이 끝난 뒤 평일에 반영된다.</p>${state.fixture && state.stale ? `<p class="hint">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></p>` : ''}</section>`;
+<section class="news" aria-label="다음 측정"><p class="news-line">${esc(daysUntilText(state.nextDays))}</p><p class="hint">결과는 측정이 끝난 뒤 평일에 반영된다.</p>${state.fixture && state.stale ? `<p class="hint">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></p>` : ''}</section>
+</div>
+${renderEvidencePanels({ snapshot, name: pick?.name, fieldKey, week, nextDays: state.nextDays })}
+</div>`;
 
   const title = `${field.name}에서 아직 문서가 없는 이름 — ${SITE_NAME}`;
   const description = `${field.name}의 이름 ${total}개를 한국어 위키백과와 대조했다. 문서가 없는 이름은 ${blankCount}개다. ${week} 주 측정. 출처: GenRank.com`;
@@ -454,8 +603,7 @@ function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
 
   const srcItems = sources.map((s) => {
     const title = s.title ? s.title : s.url;
-    const qPage = snapshot.questions?.[s.question_slug];
-    const qLink = qPage && (qPage.blank_slugs || []).length > 0
+    const qLink = hasQuestionPage(snapshot, s.question_slug)
       ? ` · <a href="${questionHref(s.question_slug)}">이 질문의 빈 문서</a>`
       : '';
     return `<li><label class="source"><input type="checkbox" class="src-cb" data-url="${attr(s.url)}" data-title="${attr(s.title || '')}"><span class="src-body"><span class="src-title">${esc(title)}</span><span class="src-meta">${esc(s.domain)} · ${esc(week)} 주 측정 · <a href="${attr(genrankQuestionUrl(s.question_slug))}" target="_blank" rel="noopener noreferrer">GenRank.com 질문 원문 보기</a>${qLink}</span></span></label></li>`;
@@ -473,6 +621,15 @@ function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
   const f4 = D >= 1
     ? `<p class="conclusion conclusion-sub">${esc(f4Sentence({ d: D }))}</p><p class="hint">${esc(week)} 주 측정 · 한 주 기준 · <a href="${attr(genrankCategoryUrl(field.key))}" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a></p>`
     : '';
+
+  const citedBlock = sources.length
+    ? `<p class="ev ev-domains">인용 도메인 ${D}곳: ${sourceHostCounts(sources).map((d) => `${esc(d.domain)} ${d.count}건`).join(' · ')}</p>
+<p class="ev ev-types">인용 페이지 종류: ${sourceTypeCounts(sources).slice(0, 4).map((t) => `${esc(t.label)} ${t.count}건`).join(' · ')}</p>`
+    : '';
+  const sinceBlock = [
+    name.wiki.first_blank_at ? `<p class="hint">${esc(name.wiki.first_blank_at)} 주 대조에서 처음 빈 문서로 잡힌 이름이다.</p>` : '',
+    name.new_this_week ? '<p class="hint">이번 주 새로 확인된 이름이다.</p>' : '',
+  ].filter(Boolean).join('\n');
 
   const caution = `<p class="notice-caution"><strong>주의</strong> ${esc(CAUTION_NOTE)} <a href="https://ko.wikipedia.org/wiki/위키백과:문서_등재_기준" target="_blank" rel="noopener noreferrer">문서 등재 기준</a> · <a href="https://ko.wikipedia.org/wiki/위키백과:이해_충돌" target="_blank" rel="noopener noreferrer">이해 충돌</a></p>`;
 
@@ -521,10 +678,10 @@ ${name.wiki?.backlinks >= 1 ? `<p class="ev">${esc(f5Sentence({ r: name.wiki.bac
     : '';
 
   const qLinks = (name.questions || []).map((q) => {
-    const qp = snapshot.questions?.[q.slug];
-    return qp && (qp.blank_slugs || []).length > 0
-      ? `<li><a href="${questionHref(q.slug)}">${esc(q.text)}</a></li>`
-      : `<li>${esc(q.text)}</li>`;
+    const text = hasQuestionPage(snapshot, q.slug)
+      ? `<a href="${questionHref(q.slug)}">${esc(q.text)}</a>`
+      : esc(q.text);
+    return `<li>${text} · ${extLink(genrankQuestionUrl(q.slug), 'GenRank.com 질문 원문', 'src-q')}</li>`;
   }).join('');
   const questionsBlock = qLinks ? `<section class="q-links"><h3>이 이름이 나온 질문</h3><ul class="links">${qLinks}</ul></section>` : '';
 
@@ -533,6 +690,8 @@ ${name.wiki?.backlinks >= 1 ? `<p class="ev">${esc(f5Sentence({ r: name.wiki.bac
 <p id="recheck" class="recheck" role="status" aria-live="polite">위키백과를 다시 확인하는 중</p>
 <p class="hint" id="recheck-last">${esc(formatKst(name.wiki.checked_at))}에 마지막으로 확인했다.</p>
 ${f4}
+${citedBlock}
+${sinceBlock}
 <h3>이 이름이 나온 답변이 인용한 페이지</h3>
 <p class="hint">읽은 것만 고른다.</p>
 ${sourcesBlock}
@@ -551,7 +710,7 @@ export function renderNamePage({ snapshot, slug, now = new Date(), siteUrl = def
   const field = FIELD_BY_KEY[fieldKey];
   const week = snapshot.edition.week_start;
 
-  const sheet = renderSheetMain({ snapshot, name, fieldKey, now, siteUrl });
+  const sheet = renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, selfPage: true });
   const prep = renderPrepSection({ snapshot, name, field, siteUrl, now });
 
   const others = namesForField(snapshot, fieldKey)
@@ -559,7 +718,7 @@ export function renderNamePage({ snapshot, slug, now = new Date(), siteUrl = def
     .slice(0, 3);
   const otherBlock = `<section class="other-names" aria-labelledby="other-title">
 <h2 id="other-title">${esc(field.name)}의 다른 빈 문서</h2>
-${others.length ? `<ul class="links">${others.map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a></li>`).join('')}</ul>` : '<p class="hint">이 분야에 다른 빈 문서가 없다.</p>'}
+${others.length ? `<ul class="links">${others.map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">${esc(domainCountText(n))}</span></li>`).join('')}</ul>` : '<p class="hint">이 분야에 다른 빈 문서가 없다.</p>'}
 <p><a class="secondary" href="${fieldHref(fieldKey)}">${esc(field.name)} 분야 전체 보기</a></p>
 </section>`;
 
@@ -617,11 +776,11 @@ export function renderQuestionPage({ snapshot, slug, now = new Date(), siteUrl =
   const items = names.map((n) => {
     const sources = (n.sources || []).filter((s) => s.question_slug === slug).slice(0, 5);
     const src = sources.length
-      ? `<ul class="q-sources">${sources.map((s) => `<li><a href="${attr(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a> <span class="muted">${esc(s.domain)}</span></li>`).join('')}</ul>`
+      ? `<ul class="q-sources">${sources.map((s) => `<li><a href="${attr(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.url)}</a>${s.title && s.title !== s.domain ? ` <span class="muted">${esc(s.domain)}</span>` : ''}</li>`).join('')}</ul>`
       : '<p class="hint">이 질문에 대한 출처 후보가 없다.</p>';
     return `<section class="q-name">
 <h2><a href="${nameHref(n.slug)}">${esc(n.label)}</a></h2>
-<p class="hint">최근 4주 AI 답변 ${esc(n.mentions_4w)}번 · ${esc(week)} 주 측정</p>
+<p class="hint">최근 4주 AI 답변 ${esc(n.mentions_4w)}번 · ${esc(week)} 주 측정 · ${esc(domainCountText(n))} · ${extLink(genrankEntityUrl(n.slug), 'GenRank.com 이름 원문')}</p>
 ${src}
 <p><a class="secondary" href="${nameHref(n.slug)}">이 이름 준비지 보기</a></p>
 </section>`;
@@ -629,7 +788,7 @@ ${src}
 
   const body = `<nav class="crumbs" aria-label="위치"><a href="/">홈</a> › <a href="${fieldHref(fieldKey)}">${esc(field.name)}</a> › <span aria-current="page">질문</span></nav>
 <h1 class="question">${esc(q.text)}</h1>
-<p class="q-meta">${esc(q.category_name || field.name)} · ${esc(week)} 주 측정 · <a href="${attr(genrankQuestionUrl(slug))}" target="_blank" rel="noopener noreferrer">GenRank.com 질문 원문 보기</a></p>
+<p class="q-meta">${esc(q.category_name || field.name)} · ${esc(week)} 주 측정 · <a href="${attr(genrankQuestionUrl(slug))}" target="_blank" rel="noopener noreferrer">GenRank.com 질문 원문 보기</a> · ${extLink(genrankCategoryUrl(q.category_key), 'GenRank.com 분야 원문 보기')}</p>
 <p class="lead">이 질문의 AI 답변에 나온 이름 가운데 한국어 위키백과에 문서가 없는 이름이다.</p>
 ${items}
 <p><a class="secondary" href="${fieldHref(fieldKey)}">${esc(field.name)} 분야 전체 보기</a></p>`;
@@ -674,7 +833,7 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <dt>T(e)</dt><dd>표면별 시도 횟수(trials)의 합. 저장만 하고 화면에는 쓰지 않는다.</dd>
 <dt>빈 문서</dt><dd>한국어 위키백과에 문서가 없다고 판정한 이름. 판정 결과가 "없음" 또는 "다른 언어판만"인 이름만 센다. "확인 필요"는 빈 문서로 세지 않는다.</dd>
 <dt>K(c)</dt><dd>분야 c의 한 주 답변 중 ko.wikipedia.org를 인용한 답변 수. 도메인 상위 50에 없으면 0으로 적지 않고 문장을 뺀다.</dd>
-<dt>S(e), D(e)</dt><dd>이름 e가 나온 답변이 인용한 페이지에서 공식 사이트와 위키백과·위키미디어 페이지를 뺀 것의 모음과 서로 다른 도메인 수. "이 이름을 다룬 출처"가 아니라 "이 이름이 나온 답변이 인용한 페이지"다.</dd>
+<dt>S(e), D(e)</dt><dd>이름 e가 나온 답변이 인용한 페이지에서 공식 사이트와 위키백과·위키미디어 페이지를 뺀 것의 모음과 서로 다른 도메인 수. "이 이름을 다룬 출처"가 아니라 "이 이름이 나온 답변이 인용한 페이지"다. 홈·분야·이름 화면에 상위 도메인 5곳과 건수를 함께 보여 준다.</dd>
 <dt>L(e)</dt><dd>함께 언급된 이름 가운데 한국어 위키백과 문서가 있는 것. 저장한 뒤 새 문서를 링크할 기존 문서다.</dd>
 <dt>R(e)</dt><dd>이 제목을 이미 링크하고 있는 한국어 위키백과 일반 문서 수.</dd>
 <dt>새로 나온 이름</dt><dd>이번 주와 지난주 ranking 목록의 id 집합을 비교해, 이번 주에 새로 보이면서 빈 문서인 이름. 지난주에 한 번도 나오지 않았다는 뜻은 아니다.</dd>
@@ -718,7 +877,7 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <p>글꼴은 기기에 있는 명조·고딕 글꼴을 우선 쓰고, 외부 글꼴 서버를 부르지 않는다.</p>
 
 <h2>만든 방법</h2>
-<p>AI 코딩 도구: Claude (Anthropic) — Claude Code <code>claude-opus-5-6</code> (effort: medium). 사용 부위: 기획·요구사항 정리, PRD 작성, 코드 초안·리팩터링, 테스트 작성, 문서·문구 교정. 서비스 안에서는 언어 모델을 호출하지 않으며 문서 본문을 생성하지 않는다. GenRank.com 데이터는 API v2 실응답만 사용하고 수치를 가공하지 않았다. 화면의 횟수는 원시 mentions의 단순 합이며 가중치를 곱하지 않았다. 문서 유무 대조와 도메인 수는 이 서비스의 계산이다. 만든 사람: 김진서.</p>
+<p>AI 코딩 도구: Claude (Anthropic) — Claude Code <code>claude-opus-5-6</code> (effort: high). 사용 부위: 기획·요구사항 정리, PRD 작성, 코드 초안·리팩터링, 테스트 작성, 문서·문구 교정. 서비스 안에서는 언어 모델을 호출하지 않으며 문서 본문을 생성하지 않는다. GenRank.com 데이터는 API v2 실응답만 사용하고 수치를 가공하지 않았다. 화면의 횟수는 원시 mentions의 단순 합이며 가중치를 곱하지 않았다. 문서 유무 대조와 도메인 수는 이 서비스의 계산이다. 2차 개선에서 화면에 인용 도메인·페이지·질문·대조 시각을 바로 보이게 하고, 분야·질문·이름마다 GenRank.com 원문 링크를 달았다. 만든 사람: 김진서.</p>
 </article>`;
   const title = `이 서비스에 대하여 — ${SITE_NAME}`;
   const description = '아직 없는 문서가 이름과 횟수를 계산하는 방법, 문서 유무 판정 규칙, 출처와 개인정보 처리. 출처: GenRank.com';
