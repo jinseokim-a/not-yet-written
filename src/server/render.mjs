@@ -13,12 +13,13 @@ import {
 } from '../core/copy.mjs';
 import {
   buildWikiSkeleton, wikiEditUrl, wikiPageUrl, wikiBacklinksUrl, wikiSearchUrl,
-  genrankEntityUrl, genrankCategoryUrl, genrankQuestionUrl,
+  genrankEntityUrl, genrankCategoryUrl, genrankQuestionUrl, GENRANK_HOME_URL,
 } from '../core/skeleton.mjs';
 import {
   documentedPeers, fieldLedger, pickEvidenceSources, questionsForField, snapshotLedger,
   sourceDomainCount, sourceHostCounts, sourceTypeCounts,
 } from '../core/evidence.mjs';
+import { buildFacts, computeInsights, shareQuote } from '../core/insights.mjs';
 
 const esc = (s) => escapeHtml(s == null ? '' : String(s));
 const attr = esc;
@@ -38,6 +39,9 @@ const fieldHref = (key) => `/f/${encodeURIComponent(key)}`;
 const questionHref = (slug) => `/q/${encodeURIComponent(slug)}`;
 const cardHref = (slug) => `/card/${encodeURIComponent(slug)}.svg`;
 const FEED_LINK = '<a href="/feed.xml">주간 빈칸 피드(RSS)</a>';
+const GENRANK_VIEW = 'GenRank.com에서 보기';
+const nameSourceLink = (slug) => extLink(genrankEntityUrl(slug), GENRANK_VIEW);
+const fieldSourceLink = (key) => extLink(genrankCategoryUrl(key), GENRANK_VIEW);
 
 const safeJson = (obj) => JSON.stringify(obj)
   .replace(/</g, '\\u003c')
@@ -143,19 +147,19 @@ function renderBanners(snapshot, state) {
   const week = state.week;
   if (state.fixture) {
     out.push(
-      `<div class="banner banner-fixture" role="status">가상의 예시 데이터 · <code>GENRANK_API_KEY</code>를 설정하면 실제 GenRank.com 응답으로 바뀝니다. <a href="/status">상태</a></div>`,
+      `<div class="banner banner-fixture" data-banner="fixture" role="status">가상의 예시 데이터 · <code>GENRANK_API_KEY</code>를 설정하면 실제 GenRank.com 응답으로 바뀝니다. <a href="/status">상태</a></div>`,
     );
   } else if (state.stale) {
     out.push(
-      `<div class="banner banner-stale" role="status">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></div>`,
+      `<div class="banner banner-stale" data-banner="stale" role="status">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></div>`,
     );
   }
   if (state.genrankError) {
-    out.push(`<div class="banner banner-stale" role="status">${esc(stateCopy.apiErrorGenrank.text)}</div>`);
+    out.push(`<div class="banner banner-stale" data-banner="error" role="status">${esc(stateCopy.apiErrorGenrank.text)}</div>`);
   }
   if (state.quotaExhausted) {
     out.push(
-      `<div class="banner banner-stale" role="status">${esc(fillCopy(stateCopy.quota.text, { week }))}</div>`,
+      `<div class="banner banner-stale" data-banner="quota" role="status">${esc(fillCopy(stateCopy.quota.text, { week }))}</div>`,
     );
   }
   return out;
@@ -169,7 +173,7 @@ function renderFooter(env = process.env) {
   return `<footer class="foot"><div class="foot-in">
 <p class="source"><a href="https://www.genrank.com" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a></p>
 <p class="disclaimer">${esc(SOURCE_DISCLAIMER)}</p>
-<nav class="foot-nav" aria-label="안내"><a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a> · ${FEED_LINK}${repoLink}</nav>
+<nav class="foot-nav" aria-label="안내"><a href="/insights">이번 주 3가지 발견</a> · <a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a> · ${FEED_LINK}${repoLink}</nav>
 </div></footer>`;
 }
 
@@ -382,8 +386,11 @@ function renderSideSources({ snapshot, name, fieldKey, week }) {
       const question = hasQuestionPage(snapshot, s.question_slug)
         ? ` <a class="src-q" href="${questionHref(s.question_slug)}">이 질문의 빈 문서</a>`
         : '';
+      const original = s.question_slug
+        ? ` ${extLink(genrankQuestionUrl(s.question_slug), 'GenRank.com 질문 원문', 'src-q')}`
+        : '';
       const domainTag = s.title && s.title !== s.domain ? ` <span class="src-domain">${esc(s.domain)}</span>` : '';
-      return `<li>${extLink(s.url, esc(s.title || s.url))}${domainTag}${question}</li>`;
+      return `<li>${extLink(s.url, esc(s.title || s.url))}${domainTag}${question}${original}</li>`;
     }).join('');
     // 횟수는 4주 합계지만 인용 페이지는 이번 측정 주의 답변에서만 모으므로 기간을 나눠 적는다.
     content = `<p class="side-lead">최근 4주 AI 답변에 ${esc(name.mentions_4w)}번 나왔고, ${esc(week)} 주 답변이 인용한 ${sources.length}개 페이지 · ${sourceDomainCount(name)}개 도메인을 모았다.</p>
@@ -431,7 +438,7 @@ export function renderEvidencePanels({
     total: total.total, withSources: total.withSources, minDomains: THRESHOLDS.MIN_SOURCE_DOMAINS,
   });
   const newLine = newNames.length
-    ? `<p>지난주${previousWeek ? `(${esc(previousWeek)})` : ''} 목록에 없던 이름 ${newNames.length}개가 이번 주에 새로 들어왔다. <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a></p>`
+    ? `<p>지난주${previousWeek ? `(${esc(previousWeek)})` : ''} 목록에 없던 이름 ${newNames.length}개가 이번 주에 새로 들어왔다. <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a> · ${nameSourceLink(newNames[0].slug)}</p>`
     : '';
 
   return `<aside class="evidence-side" aria-label="근거와 출처">
@@ -440,6 +447,7 @@ ${name ? renderSideQuestions({ snapshot, name }) : ''}
 <section class="side-block side-ledger" aria-labelledby="side-ledger-title"><h2 id="side-ledger-title">이번 주 대조 결과</h2>
 ${gap ? `<p class="side-lead side-gap">${esc(gap)}</p>` : ''}
 ${ledger}
+<p class="hint">${esc(week)} 주 측정 · ${extLink(GENRANK_HOME_URL, GENRANK_VIEW)} · <a href="/insights">이번 주 3가지 발견</a></p>
 </section>
 <section class="side-block side-revisit" aria-labelledby="side-revisit-title"><h2 id="side-revisit-title">다시 오면 달라지는 것</h2>
 <p>${esc(daysUntilText(nextDays))} — 새 측정이 끝나면 평일에 반영되고, 첫 후보와 새로 나온 이름이 바뀐다.</p>
@@ -478,6 +486,27 @@ const renderFind = () => `<form class="find" role="search" action="/f" method="g
 <ul id="find-results" class="find-results" hidden></ul>
 </form>`;
 
+const renderWeekStrip = ({ week, newCount }) => (
+  `<p class="week-strip"><span class="week-tag">${esc(week)} 주 측정</span> · 매주 월요일 새 측정 주 갱신 · 이번 주 새로 뜬 빈칸 <a href="/insights#new">${newCount}개</a> · <a href="/feed.xml">RSS 구독</a> · <a href="/insights">3가지 발견</a><span id="resume-prep" class="resume-prep" hidden></span></p>`
+);
+
+const renderCopyQuoteButton = (quote) => (
+  `<button type="button" id="copy-quote" class="link-button" data-quote="${attr(quote)}">한 줄 인용 복사</button>`
+);
+
+function renderInsightCard(snapshot, week) {
+  const [first, ...others] = buildFacts(snapshot);
+  const quote = shareQuote(snapshot);
+  return `<section class="insight-card" aria-labelledby="insight-card-title">
+<p class="insight-kicker">이 데이터로만 밝혀진 3가지 · ${esc(week)} 주 측정 · 출처: GenRank.com</p>
+<h2 id="insight-card-title">${esc(first.headline)}</h2>
+<p class="insight-detail">${esc(first.detail)}</p>
+<ol class="insight-points">${others.map((f) => `<li><a href="/insights#${f.id}">${esc(f.headline)}</a></li>`).join('')}</ol>
+<p class="share-quote">${esc(quote)}</p>
+<p class="insight-links"><a href="/insights">3가지 발견과 근거 전체 보기</a> · ${renderCopyQuoteButton(quote)} · <a href="/insights/report.svg">한 장 요약 SVG</a></p>
+</section>`;
+}
+
 export function renderHomePage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
   const state = pageState(snapshot, now);
   const week = snapshot.edition.week_start;
@@ -492,18 +521,18 @@ export function renderHomePage({ snapshot, now = new Date(), siteUrl = defaultSi
       const s = summarizeCategoryNames(namesForField(snapshot, f.key));
       return { f, blank: s.blank };
     }).filter((x) => x.blank > 0).slice(0, 3);
-    sheet = `<article class="sheet" aria-labelledby="sheet-name">
+    sheet = `<article class="sheet" data-state="empty" aria-labelledby="sheet-name">
 <p class="eyebrow">${esc(field.name)}</p>
 <h1 id="sheet-name" class="name name--long">${esc(SITE_NAME)}</h1>
 <p class="conclusion">${esc(stateCopy.empty.text)}</p>
 <div class="actions"><a class="primary" href="/f">빈 문서가 있는 분야 보기</a></div>
-${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a></li>`).join('')}</ul>` : ''}
+${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a> · ${fieldSourceLink(x.f.key)}</li>`).join('')}</ul>` : ''}
 </article>`;
   }
 
   const newNames = newNamesOf(snapshot);
   const newBlock = newNames.length
-    ? `<p class="news-line">${esc(newNamesText(newNames.length))} · <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a></p>`
+    ? `<p class="news-line">${esc(newNamesText(newNames.length))} · <a href="${nameHref(newNames[0].slug)}">${esc(newNames[0].label)}</a> · ${nameSourceLink(newNames[0].slug)}</p>`
     : '';
 
   const filledCount = (snapshot.filled_name_ids || []).length;
@@ -513,9 +542,11 @@ ${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href=
 <div class="frontpage-main">
 <p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
 <p class="lead lead-home">AI 답변에는 나오는데 위키백과에는 없는 이름을 찾아, 첫 문서 쓸 준비물을 만든다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
+${renderWeekStrip(computeInsights(snapshot))}
 ${renderFind()}
 ${renderChips(null, { home: true })}
 ${sheet}
+${renderInsightCard(snapshot, week)}
 <section class="news" aria-label="이번 주 소식">
 ${newBlock}
 <p class="news-line">${esc(filledLine)}</p>
@@ -547,9 +578,9 @@ function renderFieldEmpty(snapshot, field, fieldKey) {
   return `<article class="sheet" aria-labelledby="sheet-name">
 <p class="eyebrow">${esc(field.name)}</p>
 <h1 id="sheet-name" class="name name--long">${esc(field.name)}</h1>
-<p class="conclusion">${esc(stateCopy.empty.text)}</p>
+<p class="conclusion" data-state="empty">${esc(stateCopy.empty.text)}</p>
 <div class="actions"><a class="primary" href="/f">빈 문서가 있는 분야 보기</a></div>
-${others.length ? `<ul class="links">${others.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a> <span class="muted">문서 없는 이름 ${x.blank}개</span></li>`).join('')}</ul>` : ''}
+${others.length ? `<ul class="links">${others.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a> <span class="muted">문서 없는 이름 ${x.blank}개</span> · ${fieldSourceLink(x.f.key)}</li>`).join('')}</ul>` : ''}
 </article>`;
 }
 
@@ -592,13 +623,13 @@ ${fieldLedgerBlock}
   const otherList = otherBlank.length
     ? `<section class="other-names" aria-labelledby="other-title">
 <h2 id="other-title">이 분야에서 문서가 없는 다른 이름</h2>
-<ul class="name-links">${otherBlank.slice(0, 20).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">최근 4주 AI 답변 ${esc(n.mentions_4w)}번 · ${esc(domainCountText(n))}</span></li>`).join('')}</ul>
+<ul class="name-links">${otherBlank.slice(0, 20).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">최근 4주 AI 답변 ${esc(n.mentions_4w)}번 · ${esc(domainCountText(n))}</span> · ${nameSourceLink(n.slug)}</li>`).join('')}</ul>
 </section>`
     : '';
 
   const newOnes = names.filter((n) => n.new_this_week && isBlankStatus(n.wiki?.status));
   const newBlock = newOnes.length
-    ? `<section class="news" aria-label="이번 주 새로 나온 이름"><h2>${esc(newNamesText(newOnes.length))}</h2><ul class="links">${newOnes.slice(0, 8).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a></li>`).join('')}</ul><p class="hint">지난주 확인 목록에 없던 이름이다.</p></section>`
+    ? `<section class="news" aria-label="이번 주 새로 나온 이름"><h2>${esc(newNamesText(newOnes.length))}</h2><ul class="links">${newOnes.slice(0, 8).map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> · ${nameSourceLink(n.slug)}</li>`).join('')}</ul><p class="hint">지난주 확인 목록에 없던 이름이다.</p></section>`
     : '';
 
   const questions = questionsForField(snapshot, fieldKey);
@@ -654,7 +685,7 @@ export function renderAllFieldsPage({ snapshot, now = new Date(), siteUrl = defa
   });
   const body = `<p class="tagline">분야 12개</p>
 <p class="lead">분야를 고르면 그 분야에서 한국어 위키백과에 문서가 없는 이름을 한 장씩 보여 준다. ${esc(week)} 주 측정.</p>
-<ul class="field-list">${items.map((it) => `<li><a class="field-link" href="${fieldHref(it.field.key)}">${esc(it.field.name)}</a><span class="field-sum">확인한 이름 ${it.total}개 중 ${it.blank}개 문서 없음${it.needsCheck >= 1 ? ` · 확인 필요 ${it.needsCheck}개` : ''}</span></li>`).join('')}</ul>`;
+<ul class="field-list">${items.map((it) => `<li><a class="field-link" href="${fieldHref(it.field.key)}">${esc(it.field.name)}</a><span class="field-sum">확인한 이름 ${it.total}개 중 ${it.blank}개 문서 없음${it.needsCheck >= 1 ? ` · 확인 필요 ${it.needsCheck}개` : ''} · ${fieldSourceLink(it.field.key)}</span></li>`).join('')}</ul>`;
   const title = `분야 12개 — ${SITE_NAME}`;
   const description = `12개 분야에서 한국어 위키백과에 문서가 없는 이름을 찾는다. ${week} 주 측정. 출처: GenRank.com`;
   const html = renderLayout({
@@ -664,6 +695,102 @@ export function renderAllFieldsPage({ snapshot, now = new Date(), siteUrl = defa
       isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: siteUrl },
     },
     snapshot, now, siteUrl, body, bodyClass: 'page-fields',
+  });
+  return { status: 200, html, title, description };
+}
+
+const evidenceItem = ({ label, href, external }) => (
+  `<li>${external ? extLink(href, esc(label), 'src-q') : `<a href="${attr(href)}">${esc(label)}</a>`}</li>`
+);
+
+const renderFact = (fact) => `<section class="fact" id="${fact.id}">
+<p class="fact-kicker">${esc(fact.kicker)}</p>
+<h2 class="fact-headline">${esc(fact.headline)}</h2>
+<p class="fact-detail">${esc(fact.detail)}</p>
+<ul class="fact-evidence">${fact.evidence.map(evidenceItem).join('')}</ul>
+</section>`;
+
+const renderRateRow = (f) => `<li class="rate-row">
+<a class="rate-field" href="${fieldHref(f.key)}">${esc(f.name)}</a>
+<progress class="rate-progress" max="${f.total}" value="${f.blank}" aria-label="${attr(`${f.name}: ${f.total}개 중 ${f.blank}개 문서 없음`)}"></progress>
+<span class="rate-num">문서 없음 ${f.blank}/${f.total} · ${f.rate}%</span>
+${extLink(genrankCategoryUrl(f.key), GENRANK_VIEW, 'rate-src')}
+</li>`;
+
+const renderTopRow = (n) => `<tr><th scope="row"><a href="${nameHref(n.slug)}">${esc(n.label)}</a></th><td data-label="최근 4주 AI 답변">${n.mentions}번</td><td data-label="인용 도메인">${n.domains}곳</td><td data-label="분야"><a href="${fieldHref(n.categoryKey)}">${esc(n.categoryName)}</a></td><td data-label="원문">${nameSourceLink(n.slug)}</td></tr>`;
+
+// 빈 문서 역설 리포트. 숫자는 요청마다 스냅샷에서 다시 센다.
+export function renderInsightsPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
+  const week = snapshot.edition.week_start;
+  const insights = computeInsights(snapshot);
+  const facts = buildFacts(snapshot);
+  const quote = shareQuote(snapshot);
+  const heading = '이 데이터로만 알 수 있는 3가지';
+
+  const fieldsBlock = insights.fieldRates.length
+    ? `<section class="insights-fields">
+<h2>분야별 빈 문서 비율 — ${insights.fieldRates.length}개 분야</h2>
+<ol class="rate-list">${insights.fieldRates.map(renderRateRow).join('\n')}</ol>
+</section>`
+    : '';
+  const topBlock = insights.top.length
+    ? `<section class="insights-top">
+<h2>가장 많이 불린 빈 문서 TOP ${insights.top.length}</h2>
+<table class="data-table top-table">
+<thead><tr><th>이름</th><th>최근 4주 AI 답변</th><th>인용 도메인</th><th>분야</th><th>원문</th></tr></thead>
+<tbody>${insights.top.map(renderTopRow).join('')}</tbody>
+</table>
+</section>`
+    : '';
+  const changes = renderLedger([
+    ['이번 주 새로 나온 이름', `${insights.newCount}개`],
+    ['이번 주 채워진 문서', `${insights.filledCount}개`],
+    ['빈 문서가 나온 질문', `${insights.questions}개`],
+    ['측정 주', esc(week)],
+  ], { cls: 'ledger ledger-total' });
+
+  const body = `<nav class="crumbs" aria-label="위치"><a href="/">홈</a> › <span aria-current="page">이번 주 3가지 발견</span></nav>
+<article class="sheet insights-hero">
+<p class="eyebrow">${esc(week)} 주 측정 · 출처: GenRank.com</p>
+<h1 class="name name--long">${heading}</h1>
+<p class="conclusion">AI는 부르는데 백과사전에는 없는 이름에서 찾은 사실이다. 숫자는 모두 저장된 ${esc(week)} 주 스냅샷에서 바로 센다.</p>
+<p class="hint"><a href="/insights/report.svg">한 장 요약(1080×1350 SVG)</a> · <a href="#share">이 리포트 알리기</a> · <a href="/">첫 화면</a></p>
+</article>
+<section class="fact-list" aria-label="발견 3가지">
+${facts.map(renderFact).join('\n')}
+</section>
+${fieldsBlock}
+${topBlock}
+<section class="insights-change" id="new">
+<h2>이번 주 변화</h2>
+${changes}
+<p class="hint">새 이름은 지난주 목록에 없던 빈 문서다. <a href="/feed.xml">RSS 구독</a>으로도 받는다.</p>
+</section>
+<section class="insights-share" id="share">
+<h2>이 리포트를 알릴 때</h2>
+<p class="share-quote" id="share-quote">${esc(quote)}</p>
+<p class="share-actions">${renderCopyQuoteButton(quote)} · <a href="/insights/report.svg" download="아직-없는-문서-이번주-3가지.svg">한 장 요약 내려받기(1080×1350 SVG)</a> · ${FEED_LINK} · <a href="/">첫 화면</a></p>
+<p class="hint">출처: GenRank.com · ${esc(week)} 주 측정 · 이 서비스가 스냅샷에서 센 값이다.</p>
+</section>`;
+
+  const title = `${heading} — ${SITE_NAME}`;
+  const description = `${[facts[0], facts[2]].map((f) => f.headline).join(' ')} ${week} 주 측정. 출처: GenRank.com`;
+  const canonical = `${siteUrl}/insights`;
+  const measuredAt = snapshot.edition.published_at || week;
+  const html = renderLayout({
+    title, description, canonical, ogImage: `${siteUrl}/og/insights.svg?v=${week}`,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: title,
+      description,
+      url: canonical,
+      inLanguage: 'ko',
+      datePublished: measuredAt,
+      dateModified: measuredAt,
+      isBasedOn: GENRANK_HOME_URL,
+    },
+    snapshot, now, siteUrl, body, bodyClass: 'page-insights',
   });
   return { status: 200, html, title, description };
 }
@@ -794,7 +921,7 @@ export function renderNamePage({ snapshot, slug, now = new Date(), siteUrl = def
     .slice(0, 3);
   const otherBlock = `<section class="other-names" aria-labelledby="other-title">
 <h2 id="other-title">${esc(field.name)}의 다른 빈 문서</h2>
-${others.length ? `<ul class="links">${others.map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">${esc(domainCountText(n))}</span></li>`).join('')}</ul>` : '<p class="hint">이 분야에 다른 빈 문서가 없다.</p>'}
+${others.length ? `<ul class="links">${others.map((n) => `<li><a href="${nameHref(n.slug)}">${esc(n.label)}</a> <span class="muted">${esc(domainCountText(n))}</span> · ${nameSourceLink(n.slug)}</li>`).join('')}</ul>` : '<p class="hint">이 분야에 다른 빈 문서가 없다.</p>'}
 <p><a class="secondary" href="${fieldHref(fieldKey)}">${esc(field.name)} 분야 전체 보기</a></p>
 </section>`;
 
@@ -909,6 +1036,9 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 </table>
 <p class="hint">${esc(WORKFLOW_NOTE)}</p>
 
+<h2>이 데이터로만 알 수 있는 3가지</h2>
+<p><a href="/insights">이번 주 3가지 발견</a>은 많이 불리는 이름 속의 빈 문서, 분야 사이의 격차, 인용은 많은데 문서가 없는 이름을 근거 링크와 함께 보여 준다. <a href="/insights/report.svg">한 장 요약</a>은 같은 내용을 1080×1350 SVG 한 장에 담은 공유용 그림이다. 숫자는 저장된 스냅샷에서 매번 다시 센다.</p>
+
 <h2>계산 방법</h2>
 <p>이 화면의 숫자는 GenRank.com API v2 응답의 원시 횟수를 더한 값과, 이 서비스가 한국어 위키백과·위키데이터에 묻고 판정한 결과다. GenRank.com 점수(score)는 쓰지 않고 표면별 가중치를 곱하지 않는다.</p>
 <dl class="defs">
@@ -1022,7 +1152,7 @@ export function renderNotFoundPage({ snapshot, now = new Date(), siteUrl = defau
 <h1 class="doc-title">찾는 페이지가 없다</h1>
 <p class="lead">주소가 바뀌었거나 아직 없는 이름·분야·질문이다. 최근 8개 에디션에 한 번도 나오지 않은 이름은 내린다.</p>
 <div class="actions"><a class="primary" href="/">첫 화면으로</a><a class="secondary" href="/f">분야 12개 모두</a></div>
-${blanks.length ? `<h2>빈 문서가 있는 분야</h2><ul class="links">${blanks.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a> <span class="muted">문서 없는 이름 ${x.s.blank}개</span></li>`).join('')}</ul>` : ''}
+${blanks.length ? `<h2>빈 문서가 있는 분야</h2><ul class="links">${blanks.map((x) => `<li><a href="${fieldHref(x.f.key)}">${esc(x.f.name)}</a> <span class="muted">문서 없는 이름 ${x.s.blank}개</span> · ${fieldSourceLink(x.f.key)}</li>`).join('')}</ul>` : ''}
 </article>`;
   const html = renderLayout({
     title: `찾는 페이지가 없다 — ${SITE_NAME}`,
@@ -1060,6 +1190,7 @@ export function renderSitemap(snapshot, siteUrl = defaultSiteUrl(), now = new Da
   const add = (loc) => urls.push(`<url><loc>${esc(loc)}</loc>${lastmod ? `<lastmod>${esc(lastmod)}</lastmod>` : ''}</url>`);
   add(`${base}/`);
   add(`${base}/f`);
+  add(`${base}/insights`);
   add(`${base}/about`);
   add(`${base}/feed.xml`);
   for (const f of FIELDS) add(`${base}${fieldHref(f.key)}`);
@@ -1105,7 +1236,45 @@ function wrapText(text, maxChars) {
   return lines.slice(0, 5);
 }
 
+// 글자 폭 어림값(em). 한글은 1em, 나머지는 0.6em으로 센다.
+const textEm = (text) => chars(text).reduce((total, c) => total + (c.codePointAt(0) < 0x1100 ? 0.6 : 1), 0);
+
+// 폭 안에 들어가는 가장 긴 줄로 나누고, 줄 수를 넘기면 줄임표로 끝낸다.
+function wrapToWidth(text, { size, width, maxLines = 2 }) {
+  const limit = width / size;
+  let max = Math.floor(limit / 0.6);
+  let lines = wrapText(text, max);
+  while (max > limit && lines.some((ln) => textEm(ln) > limit)) {
+    max -= 1;
+    lines = wrapText(text, max);
+  }
+  if (lines.length <= maxLines) return lines;
+  const last = chars(lines[maxLines - 1]);
+  while (textEm(last.join('')) + 1 > limit) last.pop();
+  return [...lines.slice(0, maxLines - 1), `${last.join('').trimEnd()}…`];
+}
+
+function renderInsightsOgSvg(snapshot) {
+  const week = snapshot.edition?.week_start || '';
+  const sans = "font-family=\"'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif\"";
+  const [first, , third] = buildFacts(snapshot);
+  const factsSvg = [first, third].map((fact, i) => (
+    wrapToWidth(fact.headline, { size: 32, width: 960 }).map((ln, idx) => (
+      `<text x="120" y="${270 + i * 130 + idx * 46}" ${sans} font-size="32" font-weight="600" fill="#17211C">${esc(ln)}</text>`
+    )).join('\n')
+  )).join(`\n<path d="M120 348h960" stroke="#B9C4BD" stroke-width="1"/>\n`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${attr(`이 데이터로만 알 수 있는 3가지 — ${first.headline}`)}">
+<rect width="1200" height="630" fill="#E6ECE8"/>
+<rect x="60" y="40" width="1080" height="550" fill="#FCFDFB" stroke="#B9C4BD" stroke-width="1"/>
+<text x="120" y="96" ${sans} font-size="24" fill="#4C5A53">아직 없는 문서</text>
+<text x="120" y="184" font-family="'Noto Serif KR', 'Apple SD Gothic Neo', 'Malgun Gothic', serif" font-size="62" font-weight="600" fill="#B0281F">이 데이터로만 알 수 있는 3가지</text>
+${factsSvg}
+<text x="120" y="552" ${sans} font-size="24" fill="#4C5A53">출처: GenRank.com · ${esc(week)} 주 측정</text>
+</svg>`;
+}
+
 export function renderOgSvg(snapshot, kind, slug, { now = new Date(), siteUrl = defaultSiteUrl() } = {}) {
+  if (kind === 'insights') return renderInsightsOgSvg(snapshot);
   const week = snapshot.edition?.week_start || '';
   let label = '';
   let lines = [];
@@ -1160,6 +1329,9 @@ ${bodySvg}
 const byMentions = (a, b) => (b.mentions_4w || 0) - (a.mentions_4w || 0);
 const CARD_NAME_SIZES = [132, 116, 100, 88, 76, 66, 58, 50, 42];
 const CARD_WIDTH = 864; // 원고면 1080×1350 안쪽 글자 폭
+const siteHost = (siteUrl) => siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+// 긴 주소는 글자를 줄여 원고면 안에 둔다.
+const addressSize = (address) => Math.min(28, Math.floor(CARD_WIDTH / textEm(address)));
 
 // 이름이 두 줄 안에 들어가는 가장 큰 글자. 되도록 낱말 가운데서 끊지 않는다.
 function fitCardName(label) {
@@ -1204,10 +1376,7 @@ export function renderBlankCardSvg(snapshot, slug, { now = new Date(), siteUrl =
 <path d="M108 ${940 + idx * 82}h${CARD_WIDTH}" stroke="#B9C4BD" stroke-width="2"/>`
   )).join('\n');
 
-  // 긴 주소는 글자를 줄여 원고면 안에 둔다. 한글은 1em, 나머지는 0.6em으로 어림한다.
-  const address = `${siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}/n/${name.slug}`;
-  const addressEm = chars(address).reduce((sum, c) => sum + (c.codePointAt(0) < 0x1100 ? 0.6 : 1), 0);
-  const addressSize = Math.min(28, Math.floor(CARD_WIDTH / addressEm));
+  const address = `${siteHost(siteUrl)}/n/${name.slug}`;
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img" aria-label="${attr(`${name.label} — ${facts.join(' · ')}`)}">
 <rect width="1080" height="1350" fill="#E6ECE8"/>
@@ -1219,7 +1388,44 @@ ${gridSvg}
 <path d="M126 546v54" stroke="#17211C" stroke-width="4"/>
 ${factsSvg}
 <text x="108" y="1198" ${sans} font-size="28" fill="#4C5A53">출처: GenRank.com · ${esc(week)} 주 측정</text>
-<text x="108" y="1244" ${sans} font-size="${addressSize}" fill="#4C5A53">${esc(address)}</text>
+<text x="108" y="1244" ${sans} font-size="${addressSize(address)}" fill="#4C5A53">${esc(address)}</text>
+</svg>`;
+}
+
+// 발견 세 가지를 원고지 한 장에 적은 공유용 요약.
+export function renderInsightsReportSvg(snapshot, { now = new Date(), siteUrl = defaultSiteUrl() } = {}) {
+  const week = snapshot.edition?.week_start || '';
+  const sans = "font-family=\"'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif\"";
+  const serif = "font-family=\"'Noto Serif KR', 'Apple SD Gothic Neo', 'Malgun Gothic', serif\"";
+  const facts = buildFacts(snapshot);
+
+  const textX = 196; // 번호 오른쪽에서 시작하는 글자
+  const width = 108 + CARD_WIDTH - textX;
+  const factsSvg = facts.map((fact, i) => {
+    const top = 424 + i * 236;
+    const headline = wrapToWidth(fact.headline, { size: 35, width });
+    const detail = wrapToWidth(fact.detail, { size: 25, width });
+    const detailTop = top + 58 + (headline.length - 1) * 47 + 44;
+    return [
+      `<path d="M108 ${top}h${CARD_WIDTH}" stroke="#B9C4BD" stroke-width="2"/>`,
+      `<text x="108" y="${top + 82}" ${serif} font-size="84" font-weight="600" fill="#B0281F">${i + 1}</text>`,
+      ...headline.map((ln, idx) => `<text x="${textX}" y="${top + 58 + idx * 47}" ${sans} font-size="35" font-weight="700" fill="#17211C">${esc(ln)}</text>`),
+      ...detail.map((ln, idx) => `<text x="${textX}" y="${detailTop + idx * 37}" ${sans} font-size="25" fill="#4C5A53">${esc(ln)}</text>`),
+    ].join('\n');
+  }).join('\n');
+
+  const address = `${siteHost(siteUrl)}/insights`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img" aria-label="${attr(`이 데이터로만 알 수 있는 3가지 — ${facts.map((f) => f.headline).join(' ')}`)}">
+<rect width="1080" height="1350" fill="#E6ECE8"/>
+<rect x="48" y="48" width="984" height="1254" fill="#FCFDFB" stroke="#B9C4BD" stroke-width="2"/>
+<text x="108" y="136" ${sans} font-size="32" fill="#4C5A53">아직 없는 문서 · 이 데이터로만 알 수 있는 3가지</text>
+<path d="M108 164h${CARD_WIDTH}" stroke="#17211C" stroke-width="3"/>
+<text x="108" y="268" ${serif} font-size="84" font-weight="600" fill="#17211C">AI는 부르는데,</text>
+<text x="108" y="372" ${serif} font-size="84" font-weight="600" fill="#17211C">백과사전에는 없다</text>
+${factsSvg}
+<path d="M108 1142h${CARD_WIDTH}" stroke="#17211C" stroke-width="3"/>
+<text x="108" y="1198" ${sans} font-size="28" fill="#4C5A53">출처: GenRank.com · ${esc(week)} 주 측정</text>
+<text x="108" y="1244" ${sans} font-size="${addressSize(address)}" fill="#4C5A53">${esc(address)}</text>
 </svg>`;
 }
 

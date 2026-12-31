@@ -29,13 +29,13 @@ export function buildWikiSkeleton({ title, sections = [], sources = [], date }) 
 }
 
 const WIKI = 'https://ko.wikipedia.org';
-const GENRANK = 'https://www.genrank.com/ko-kr';
+export const GENRANK_HOME_URL = 'https://www.genrank.com/ko-kr';
 const wikiPath = (title) => encodeURIComponent(title.replace(/ /g, '_'));
 
 export const wikiEditUrl = (title) => `${WIKI}/w/index.php?title=${encodeURIComponent(title)}&action=edit&redlink=1`;
 export const wikiPageUrl = (title) => `${WIKI}/wiki/${wikiPath(title)}`;
 export const wikiBacklinksUrl = (title) => `${WIKI}/wiki/Special:WhatLinksHere/${wikiPath(title)}`;
 export const wikiSearchUrl = (title) => `${WIKI}/w/index.php?search=${encodeURIComponent(title)}`;
-export const genrankEntityUrl = (slug) => `${GENRANK}/e/${encodeURIComponent(slug)}`;
-export const genrankCategoryUrl = (key) => `${GENRANK}/c/${encodeURIComponent(key)}`;
-export const genrankQuestionUrl = (slug) => `${GENRANK}/q/${encodeURIComponent(slug)}`;
+export const genrankEntityUrl = (slug) => `${GENRANK_HOME_URL}/e/${encodeURIComponent(slug)}`;
+export const genrankCategoryUrl = (key) => `${GENRANK_HOME_URL}/c/${encodeURIComponent(key)}`;
+export const genrankQuestionUrl = (slug) => `${GENRANK_HOME_URL}/q/${encodeURIComponent(slug)}`;

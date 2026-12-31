@@ -55,6 +55,9 @@ async function main() {
 
   await emit('/', { html: true });
   await emit('/f', { html: true });
+  await emit('/insights', { html: true });
+  await emit('/insights/report.svg');
+  await emit('/og/insights.svg');
   await emit('/about', { html: true });
   await emit('/status', { html: true });
   for (const f of FIELDS) await emit(`/f/${encodeURIComponent(f.key)}`, { html: true });
@@ -96,6 +99,8 @@ async function main() {
 /og/*
   Cache-Control: public, max-age=604800
 /card/*
+  Cache-Control: public, max-age=604800
+/insights/report.svg
   Cache-Control: public, max-age=604800
 /feed.xml
   Content-Type: application/rss+xml; charset=utf-8

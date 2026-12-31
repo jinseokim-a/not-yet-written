@@ -43,6 +43,12 @@ async function main() {
   check('/status 200', status.status === 200);
   const about = await fetch(base + '/about');
   check('/about 200', about.status === 200);
+  const insights = await fetch(base + '/insights');
+  check('/insights 200과 3가지 발견', insights.status === 200 && (await insights.text()).includes('이 데이터로만 알 수 있는 3가지'), String(insights.status));
+  const report = await fetch(base + '/insights/report.svg');
+  check('/insights/report.svg 200과 svg', report.status === 200 && (await report.text()).includes('<svg'), String(report.status));
+  const insightsOg = await fetch(base + '/og/insights.svg');
+  check('/og/insights.svg 200', insightsOg.status === 200, String(insightsOg.status));
   const missing = await fetch(base + '/no-such-page');
   check('없는 주소 404', missing.status === 404);
 

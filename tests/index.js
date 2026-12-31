@@ -6,3 +6,4 @@ import './genrank.test.mjs';
 import './wikimedia.test.mjs';
 import './refresh.test.mjs';
 import './render.test.mjs';
+import './insights.test.mjs';

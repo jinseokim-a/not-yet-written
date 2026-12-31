@@ -5,6 +5,7 @@ import {
   renderHomePage, renderFieldPage, renderAllFieldsPage, renderNamePage, renderQuestionPage,
   renderAboutPage, renderStatusPage, renderNotFoundPage, renderErrorPage,
   renderSitemap, renderRobots, renderOgSvg, renderBlankCardSvg, renderFeedXml, renderSearchIndex, findNameBySlug, defaultSiteUrl,
+  renderInsightsPage, renderInsightsReportSvg,
 } from './render.mjs';
 import { loadSnapshot, loadRefreshLog, DEFAULT_STORE_DIR } from './store.mjs';
 import { wikiPageUrl, wikiEditUrl, wikiSearchUrl } from '../core/skeleton.mjs';
@@ -160,6 +161,17 @@ export async function dispatch({
     return finalize(res);
   }
 
+  // 빈 문서 역설 리포트의 한 장 요약과 공유 그림
+  if (path === '/insights/report.svg' || path === '/og/insights.svg') {
+    return finalize({
+      status: 200,
+      headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=604800' },
+      body: path === '/og/insights.svg'
+        ? renderOgSvg(snapshot, 'insights', null, { now, siteUrl })
+        : renderInsightsReportSvg(snapshot, { now, siteUrl }),
+    });
+  }
+
   // 공유 그림
   if (path.startsWith('/og/')) {
     const m = /^\/og\/(n|f|q)\/(.+)\.svg$/.exec(path);
@@ -215,6 +227,10 @@ export async function dispatch({
     if (path === '/f') {
       const page = renderAllFieldsPage({ snapshot, now, siteUrl });
       return finalize({ status: 200, headers: { ...HTML_HEADERS, 'Cache-Control': 'public, max-age=300' }, body: page.html });
+    }
+    if (path === '/insights') {
+      const page = renderInsightsPage({ snapshot, now, siteUrl });
+      return finalize({ status: 200, headers: { ...HTML_HEADERS, 'Cache-Control': 'public, max-age=3600' }, body: page.html });
     }
     if (path === '/about') {
       const page = renderAboutPage({ snapshot, now, siteUrl });

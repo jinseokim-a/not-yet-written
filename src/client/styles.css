@@ -116,8 +116,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .lead-meta { display: block; font-size: 14px; line-height: 22px; }
 /* 휴대폰에서는 설명을 원고면 아래로 내려 이름과 '이 문서 준비하기'가 첫 화면에 들어오게 한다 */
 .page-home .frontpage-main { display: flex; flex-direction: column; }
-.page-home .lead-home { order: 1; }
-.page-home .news { order: 2; }
+.page-home .insight-card { order: 1; }
+.page-home .lead-home { order: 2; }
+.page-home .news { order: 3; }
 
 /* ── 이름·질문 찾기: 휴대폰은 라벨 아래 입력칸과 버튼, 600px부터 한 줄 ── */
 .find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; min-width: 0; }
@@ -312,6 +313,7 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
   font-size: 18px; line-height: 26px; font-weight: 600; letter-spacing: -0.015em;
 }
 .field-sum { color: var(--ink-soft); font-size: 15px; line-height: 23px; font-variant-numeric: tabular-nums; }
+.field-sum a { display: inline-flex; align-items: center; min-height: 40px; }
 .field-questions { margin-top: 26px; }
 .field-questions h2 { font-size: 17px; line-height: 25px; letter-spacing: -0.02em; margin-bottom: 8px; }
 
@@ -419,18 +421,70 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
 .data-table th, .data-table td, .status-table th, .status-table td {
   text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top;
 }
-/* 쓰는 사람 표: 휴대폰에서는 사람마다 한 묶음으로 쌓고 머리글을 칸 위에 적는다 */
-.persona-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.persona-table, .persona-table tbody, .persona-table tr, .persona-table tbody th, .persona-table td { display: block; }
-.persona-table tr { border-top: 1px solid var(--ink); padding: 10px 0 6px; }
-.persona-table tbody th { font-size: 17px; line-height: 25px; font-weight: 700; }
-.persona-table tbody th, .persona-table td { border-bottom: 0; padding: 0 0 6px; }
-.persona-table td::before {
+/* 쓰는 사람 표와 TOP 5 표: 휴대폰에서는 행마다 한 묶음으로 쌓고 머리글을 칸 위에 적는다 */
+.persona-table thead, .top-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.persona-table, .persona-table tbody, .persona-table tr, .persona-table tbody th, .persona-table td,
+.top-table, .top-table tbody, .top-table tr, .top-table tbody th, .top-table td { display: block; }
+.persona-table tr, .top-table tr { border-top: 1px solid var(--ink); padding: 10px 0 6px; }
+.persona-table tbody th, .top-table tbody th { font-size: 17px; line-height: 25px; font-weight: 700; }
+.persona-table tbody th, .persona-table td, .top-table tbody th, .top-table td { border-bottom: 0; padding: 0 0 6px; }
+.persona-table td::before, .top-table td::before {
   content: attr(data-label); display: block; font-size: 13px; line-height: 19px; color: var(--ink-soft);
 }
 .status-list { margin: 8px 0 20px; }
 .status-list dt { font-weight: 600; margin-top: 8px; }
 .status-list dd { margin: 0; }
+
+/* ── 첫 화면: 측정 주와 다시 올 자리, 이번 주 발견 ── */
+.week-strip { font-size: 14px; line-height: 22px; color: var(--ink-soft); margin: 10px 0 10px; }
+.week-tag { font-weight: 700; color: var(--ink); }
+.week-strip a { display: inline; font-size: 14px; }
+.resume-prep { font-size: 14px; }
+.insight-card {
+  margin: 22px 0 0; padding: 16px 20px;
+  background: var(--sheet); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule);
+}
+.insight-kicker { font-size: 13px; line-height: 19px; color: var(--ink-soft); margin: 0 0 4px; }
+.insight-card h2 { font-size: 20px; line-height: 29px; letter-spacing: -0.02em; margin: 0 0 6px; }
+.insight-detail { font-size: 15px; line-height: 24px; color: var(--ink-soft); }
+.insight-points { list-style: none; margin: 6px 0 8px; padding: 0; border-top: 1px solid var(--rule); }
+.insight-points li { padding: 7px 0; border-bottom: 1px solid var(--rule); font-size: 15px; line-height: 22px; }
+.insight-points a { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; }
+.insight-links { font-size: 14px; line-height: 22px; margin: 8px 0 0; }
+.share-quote {
+  font-size: 15.5px; line-height: 25px; margin: 8px 0; padding: 10px 0;
+  border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule);
+}
+
+/* ── 이 데이터로만 알 수 있는 3가지 ── */
+.page-insights .wrap { max-width: 880px; }
+.insights-hero { margin-bottom: 18px; }
+.fact { padding: 18px 0 16px; border-top: 2px solid var(--ink); }
+.fact-kicker {
+  font-size: 13px; line-height: 19px; color: var(--absent); font-weight: 700; letter-spacing: 0.02em; margin: 0 0 4px;
+}
+.fact-headline { font-size: 22px; line-height: 31px; letter-spacing: -0.02em; margin: 0 0 8px; }
+.fact-detail { font-size: 16px; line-height: 26px; }
+.fact-evidence { margin: 4px 0 0; border-top: 1px solid var(--rule); }
+.fact-evidence li { padding: 4px 0; font-size: 15px; line-height: 22px; }
+.fact-evidence a { display: inline-flex; align-items: center; min-height: 40px; }
+.insights-fields, .insights-top, .insights-change, .insights-share { margin-top: 28px; }
+.insights-fields h2, .insights-top h2, .insights-change h2, .insights-share h2 {
+  font-size: 18px; line-height: 26px; letter-spacing: -0.015em; margin: 0 0 8px;
+  padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+}
+.rate-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
+.rate-row {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px 12px;
+  padding: 9px 0; border-bottom: 1px solid var(--rule);
+}
+.rate-field { display: inline-flex; align-items: center; min-height: 40px; font-weight: 600; font-size: 16px; }
+.rate-progress { width: 100%; height: 12px; accent-color: var(--absent); }
+.rate-num { font-size: 14.5px; line-height: 22px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.rate-src { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; }
+.top-table a { display: inline-flex; align-items: center; min-height: 40px; }
+.share-actions { font-size: 15px; line-height: 24px; }
+.share-actions a, .share-actions button { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; }
 
 /* ── 푸터 ── */
 .foot { border-top: 1px solid var(--rule); margin-top: 32px; }
@@ -491,16 +545,23 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
   .source { gap: 14px; padding: 13px 0; }
   .copy-bar .primary { width: auto; min-width: 260px; padding: 8px 28px; }
 
-  .persona-table { display: table; }
-  .persona-table thead { display: table-header-group; position: static; width: auto; height: auto; clip-path: none; }
-  .persona-table tbody { display: table-row-group; }
-  .persona-table tr { display: table-row; }
-  .persona-table tbody th, .persona-table td {
+  .persona-table, .top-table { display: table; }
+  .persona-table thead, .top-table thead { display: table-header-group; position: static; width: auto; height: auto; clip-path: none; }
+  .persona-table tbody, .top-table tbody { display: table-row-group; }
+  .persona-table tr, .top-table tr { display: table-row; }
+  .persona-table tbody th, .persona-table td, .top-table tbody th, .top-table td {
     display: table-cell; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--rule);
     font-size: 15px; line-height: 23px;
   }
   .persona-table tbody th { width: 7em; }
-  .persona-table td::before { content: none; }
+  .persona-table td::before, .top-table td::before { content: none; }
+
+  .insight-card { padding: 22px 32px; margin-top: 26px; }
+  .insight-card h2 { font-size: 24px; line-height: 34px; }
+  .insights-hero { margin-bottom: 26px; }
+  .fact-headline { font-size: 27px; line-height: 37px; }
+  .rate-row { grid-template-columns: 9em minmax(0, 1fr) 10em 8em; align-items: center; }
+  .rate-progress { grid-column: 2; }
 }
 
 /* ── 데스크톱(960px부터) ── */
@@ -536,6 +597,8 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
 
   .page-name .sheet { padding: 32px; }
   .page-question .wrap { max-width: 880px; }
+  .page-insights .wrap { padding-left: 48px; padding-right: 48px; }
+  .insight-card { margin-left: 0; margin-right: 0; }
 
   .copy-bar { position: static; padding: 0; margin-top: 0; }
   .prep-actions { margin-top: 0; }

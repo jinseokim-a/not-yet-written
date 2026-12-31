@@ -86,12 +86,26 @@
     var dd = String(kst.getUTCDate()).padStart(2, '0');
     return mm + '-' + dd;
   }
+  // 첫 화면의 '이어 쓰기' 링크. 준비 중 목록이 비면 감춘다.
+  function renderResumePrep(list) {
+    var resume = document.getElementById('resume-prep');
+    if (!resume) return;
+    resume.textContent = '';
+    resume.hidden = !list.length;
+    if (!list.length) return;
+    var a = document.createElement('a');
+    a.href = '/n/' + encodeURIComponent(list[0].slug);
+    a.textContent = '내 준비 목록 이어 쓰기 — ' + (list[0].label || list[0].slug);
+    resume.appendChild(document.createTextNode(' · '));
+    resume.appendChild(a);
+  }
   function renderPrepNav() {
+    var list = readPrep();
+    renderResumePrep(list);
     var nav = document.getElementById('prep-nav');
     var panel = document.getElementById('prep-panel');
     var count = document.getElementById('prep-count');
     if (!nav || !panel || !count) return;
-    var list = readPrep();
     if (!list.length) {
       nav.hidden = true;
       panel.hidden = true;
@@ -271,11 +285,13 @@
     if (recheckTimer) clearTimeout(recheckTimer);
     recheck.textContent = '위키백과를 다시 확인하는 중';
     recheck.className = 'recheck';
+    recheck.setAttribute('data-state', 'pending');
     if (extra) { extra.hidden = true; extra.textContent = ''; }
 
     recheckTimer = setTimeout(function () {
       recheck.textContent = '위키백과 응답이 늦다. ' + lastWhen + '에는 문서가 없었다.';
       recheck.className = 'recheck state-caution';
+      recheck.setAttribute('data-state', 'slow');
     }, 1200);
 
     function kstHHMM(iso) {
@@ -327,22 +343,26 @@
         if (data.ok && data.status === 'none') {
           recheck.textContent = '지금도 문서가 없다 · ' + kstHHMM(data.checkedAt) + ' 확인';
           recheck.className = 'recheck recheck-ok';
+          recheck.setAttribute('data-state', 'ok');
           showDirectLink(data.wikiUrl, '위키백과에서 직접 확인');
         } else if (data.ok && (data.status === 'exists' || data.status === 'redirect')) {
           recheck.textContent = data.status === 'redirect'
             ? '그사이 ' + label + ' 문서가 생겼다 (넘겨주기: ' + (data.wikiTitle || '') + ')'
             : '그사이 ' + label + ' 문서가 생겼다';
           recheck.className = 'recheck state-filled';
+          recheck.setAttribute('data-state', 'filled');
           showDirectLink(data.wikiUrl, label + ' 문서 보기');
           hidePrepActions();
         } else if (data.ok && data.status === 'disambiguation') {
           recheck.textContent = '동음이의 문서가 있다. 직접 확인한다.';
           recheck.className = 'recheck state-caution';
+          recheck.setAttribute('data-state', 'caution');
           showDirectLink(data.wikiUrl, '동음이의 문서 보기');
           showRetry();
         } else {
           recheck.textContent = '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.';
           recheck.className = 'recheck state-caution';
+          recheck.setAttribute('data-state', 'error');
           showDirectLink(data.searchUrl || data.wikiUrl, '위키백과에서 직접 확인');
           showRetry();
         }
@@ -351,6 +371,7 @@
         clearTimeout(recheckTimer);
         recheck.textContent = '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.';
         recheck.className = 'recheck state-caution';
+        recheck.setAttribute('data-state', 'error');
         showRetry();
       });
   }
@@ -379,15 +400,16 @@
         })
         .catch(function () {
           loading = null; // 다음 입력 때 다시 받는다
-          if (findKey(input.value).length >= 2) showMessage('찾기 목록을 받지 못했다. 분야 칩을 눌러 본다.');
+          if (findKey(input.value).length >= 2) showMessage('찾기 목록을 받지 못했다. 분야 칩을 눌러 본다.', 'error');
         });
     }
-    function showMessage(text) {
+    function showMessage(text, state) {
       list.textContent = '';
       var li = document.createElement('li');
       li.className = 'find-empty';
       li.textContent = text;
       list.appendChild(li);
+      list.setAttribute('data-state', state);
       list.hidden = false;
     }
     function addHit(href, text, meta) {
@@ -414,6 +436,7 @@
       var key = findKey(input.value);
       if (key.length < 2) {
         list.hidden = true;
+        list.setAttribute('data-state', 'hidden');
         list.textContent = '';
         return;
       }
@@ -421,7 +444,7 @@
       var names = matching(index.names, 'label', key, 8);
       var questions = matching(index.questions, 'text', key, 4);
       if (!names.length && !questions.length) {
-        showMessage('찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다.');
+        showMessage('찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다.', 'empty');
         return;
       }
       list.textContent = '';
@@ -429,6 +452,7 @@
       questions.forEach(function (q) {
         addHit('/q/' + encodeURIComponent(q.slug), q.text, '문서 없는 이름 ' + q.blankCount + '개');
       });
+      list.setAttribute('data-state', 'hits');
       list.hidden = false;
     }
 
@@ -443,8 +467,32 @@
     if (input.value) { loadIndex(); draw(); }
   }
 
+  // ── 한 줄 인용 복사: 복사할 수 없으면 인용문을 골라 준다 ──
+  function initCopyQuote() {
+    var btn = document.getElementById('copy-quote');
+    if (!btn) return;
+    function selectQuote() {
+      var box = btn.closest('section') || document;
+      var quote = box.querySelector('.share-quote') || document.querySelector('.share-quote');
+      var selection = window.getSelection ? window.getSelection() : null;
+      if (!quote || !selection) return;
+      selection.removeAllRanges();
+      var range = document.createRange();
+      range.selectNodeContents(quote);
+      selection.addRange(range);
+      btn.textContent = '인용문을 골랐다 — 길게 눌러 복사';
+    }
+    btn.addEventListener('click', function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) { selectQuote(); return; }
+      navigator.clipboard.writeText(btn.getAttribute('data-quote') || '')
+        .then(function () { btn.textContent = '복사했다'; })
+        .catch(selectQuote);
+    });
+  }
+
   function boot() {
     bindPrepNav();
+    initCopyQuote();
     initFind();
     rememberField();
     redirectToLastField();

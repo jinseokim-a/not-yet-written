@@ -146,3 +146,14 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 - 테스트: `node --test tests/index.js` **194/194** 통과. `bash scripts/check-secrets.sh` 통과.
 - `node scripts/check-copy.mjs`: src·config·README·BUILD_SUMMARY 0건. `dist/`의 14건은 7절에 적은 외부 인용 제목 그대로다.
 - 배포 주소: https://not-yet-written.pages.dev. 문서 단계에서는 export와 배포를 하지 않았다.
+
+## 10. 2026-12-31 6차 개선 (R6 — Claude Code claude-opus-5-6, effort high)
+
+- 바꾼 파일: `src/core/insights.mjs`·`tests/insights.test.mjs`(새 파일), `src/server/render.mjs`, `src/server/app.mjs`, `src/client/app.js`, `src/client/styles.css`, `src/core/skeleton.mjs`, `scripts/export-static.mjs`, `scripts/smoke.mjs`, `tests/index.js`, `README.md`, `BUILD_SUMMARY.md`, `docs/screenshots/*.png`.
+- 새 기능: 3가지 발견 페이지 `/insights`, 한 장 요약 `/insights/report.svg`(1080×1350), 공유 그림 `/og/insights.svg`(1200×630). 첫 화면에는 측정 주 줄 `.week-strip`, 발견 카드 `.insight-card`, 한 줄 인용 복사 `#copy-quote`, 이어 쓰기 `#resume-prep`을 두었다.
+- 상태와 링크: 재확인·찾기·빈 결과·배너에 상태 표식(`data-state`, `data-banner`)을 붙이고, 분야·이름·새 이름 줄마다 GenRank.com 원문 링크를 더했다.
+- 문서: README 앞(API 표 바로 뒤)에 3가지 사실과 상태별 실측 기록을 싣고, 코드 줄 번호·발췌·숫자를 지금 파일에 맞췄다.
+- 테스트: `node --test tests/index.js` **205/205** 통과(기존 194 + 새 11). `bash scripts/check-secrets.sh` 통과.
+- `node scripts/check-copy.mjs`: 새로 걸린 것 0건. `dist/`의 14건은 7절에 적은 외부 인용 제목 그대로라 명령은 종료 코드 1을 낸다.
+- 배포: https://not-yet-written.pages.dev (배포본 https://061de499.not-yet-written.pages.dev). 프로덕션 스모크 17/17. 문서 단계에서는 export와 배포를 하지 않았다.
+- 캡처: `docs/screenshots/` 22장(새로 더한 12장 포함). `mobile-empty-field.png`만 로컬 서버 화면이고 나머지는 라이브다.
