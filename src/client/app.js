@@ -355,8 +355,97 @@
       });
   }
 
+  // ── 이름·질문 찾기: 색인은 처음 입력할 때 한 번 받고, 넣은 글자는 서버로 보내지 않는다 ──
+  function findKey(s) {
+    return String(s == null ? '' : s).normalize('NFC').toLowerCase().trim();
+  }
+  function initFind() {
+    var input = document.getElementById('find-q');
+    var list = document.getElementById('find-results');
+    if (!input || !list || !input.form) return;
+    var index = null;
+    var loading = null;
+
+    function loadIndex() {
+      if (loading) return;
+      loading = fetch('/data/search.json', { headers: { Accept: 'application/json' } })
+        .then(function (res) {
+          if (!res.ok) throw new Error('search index ' + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          index = { names: data.names || [], questions: data.questions || [] };
+          draw();
+        })
+        .catch(function () {
+          loading = null; // 다음 입력 때 다시 받는다
+          if (findKey(input.value).length >= 2) showMessage('찾기 목록을 받지 못했다. 분야 칩을 눌러 본다.');
+        });
+    }
+    function showMessage(text) {
+      list.textContent = '';
+      var li = document.createElement('li');
+      li.className = 'find-empty';
+      li.textContent = text;
+      list.appendChild(li);
+      list.hidden = false;
+    }
+    function addHit(href, text, meta) {
+      var li = document.createElement('li');
+      var a = document.createElement('a');
+      a.href = href;
+      a.textContent = text;
+      var small = document.createElement('span');
+      small.className = 'find-hit-meta';
+      small.textContent = meta;
+      a.appendChild(document.createTextNode(' '));
+      a.appendChild(small);
+      li.appendChild(a);
+      list.appendChild(li);
+    }
+    function matching(items, field, key, max) {
+      return items.filter(function (x) { return findKey(x[field]).indexOf(key) >= 0; }).slice(0, max);
+    }
+    function nameMeta(n) {
+      var state = n.blank ? '문서 없음' : (n.unsure ? '문서 유무 확인 필요' : '문서 있음');
+      return [n.field, n.mentions == null ? '' : 'AI 답변 ' + n.mentions + '번', state].filter(Boolean).join(' · ');
+    }
+    function draw() {
+      var key = findKey(input.value);
+      if (key.length < 2) {
+        list.hidden = true;
+        list.textContent = '';
+        return;
+      }
+      if (!index) return;
+      var names = matching(index.names, 'label', key, 8);
+      var questions = matching(index.questions, 'text', key, 4);
+      if (!names.length && !questions.length) {
+        showMessage('찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다.');
+        return;
+      }
+      list.textContent = '';
+      names.forEach(function (n) { addHit('/n/' + encodeURIComponent(n.slug), n.label, nameMeta(n)); });
+      questions.forEach(function (q) {
+        addHit('/q/' + encodeURIComponent(q.slug), q.text, '문서 없는 이름 ' + q.blankCount + '개');
+      });
+      list.hidden = false;
+    }
+
+    input.addEventListener('input', function () { loadIndex(); draw(); });
+    input.form.addEventListener('submit', function (e) {
+      var first = list.hidden ? null : list.querySelector('a');
+      // 결과가 있으면 첫 결과로 초점을 옮긴다. 색인을 받는 중이면 결과가 그려질 때까지 머문다.
+      if (first) { e.preventDefault(); first.focus(); }
+      else if (loading && !index && findKey(input.value).length >= 2) e.preventDefault();
+    });
+    // 뒤로 가기로 돌아와 글자가 남아 있으면 결과도 되살린다.
+    if (input.value) { loadIndex(); draw(); }
+  }
+
   function boot() {
     bindPrepNav();
+    initFind();
     rememberField();
     redirectToLastField();
     initPrep();

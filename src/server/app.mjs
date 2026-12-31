@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   renderHomePage, renderFieldPage, renderAllFieldsPage, renderNamePage, renderQuestionPage,
   renderAboutPage, renderStatusPage, renderNotFoundPage, renderErrorPage,
-  renderSitemap, renderRobots, renderOgSvg, findNameBySlug, defaultSiteUrl,
+  renderSitemap, renderRobots, renderOgSvg, renderBlankCardSvg, renderFeedXml, renderSearchIndex, findNameBySlug, defaultSiteUrl,
 } from './render.mjs';
 import { loadSnapshot, loadRefreshLog, DEFAULT_STORE_DIR } from './store.mjs';
 import { wikiPageUrl, wikiEditUrl, wikiSearchUrl } from '../core/skeleton.mjs';
@@ -135,6 +135,20 @@ export async function dispatch({
       body: renderSitemap(snapshot, siteUrl, now),
     });
   }
+  if (path === '/feed.xml') {
+    return finalize({
+      status: 200,
+      headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=1800' },
+      body: renderFeedXml(snapshot, { now, siteUrl }),
+    });
+  }
+  if (path === '/data/search.json') {
+    return finalize({
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      body: renderSearchIndex(snapshot),
+    });
+  }
 
   // 준비 시점 위키백과 재확인 API (slug만 받는다)
   if (path.startsWith('/api/wiki-check/')) {
@@ -165,6 +179,22 @@ export async function dispatch({
       }
     }
     return finalize(renderNotFoundPage({ snapshot, now, siteUrl }));
+  }
+
+  // 빈칸 카드: 문서가 없는 이름만 있다
+  if (path.startsWith('/card/')) {
+    const m = /^\/card\/(.+)\.svg$/.exec(path);
+    const slug = m ? safeDecode(m[1]) : null;
+    const svg = slug ? renderBlankCardSvg(snapshot, slug, { now, siteUrl }) : null;
+    if (svg) {
+      return finalize({
+        status: 200,
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=604800' },
+        body: svg,
+      });
+    }
+    const nf = renderNotFoundPage({ snapshot, now, siteUrl });
+    return finalize({ status: 404, headers: { ...HTML_HEADERS, 'Cache-Control': 'no-store' }, body: nf.html });
   }
 
   if (path === '/status') {

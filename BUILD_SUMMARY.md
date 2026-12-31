@@ -136,3 +136,13 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 - 배포: https://not-yet-written.pages.dev (2026-12-27 주 측정 스냅샷).
 - 화면 캡처: `docs/screenshots/{mobile,desktop}-{home,field,name,question}.png`. `../qa/shoot_r2.py`로 배포 주소를 찍었고, 8화면 모두 가로 넘침 0, 콘솔·페이지 오류 0건이었다.
 - 남은 점: 갱신이 실패해도 저장본에는 실패 상태가 적히지 않아 API 오류·한도 소진 배너는 실제 실패 때 뜨지 않는다. 실패는 지난 측정 주 배너와 `/status` 기록으로만 보인다.
+
+## 9. 2026-12-31 5차 개선 (R5 — Claude Code claude-opus-5-6, effort high)
+
+- 바꾼 파일: `src/server/render.mjs`, `src/server/app.mjs`, `src/client/app.js`, `src/client/styles.css`, `src/core/copy.mjs`, `scripts/export-static.mjs`, `tests/render.test.mjs`, `README.md`, `BUILD_SUMMARY.md`.
+- 새 기능 3개: 빈칸 카드 `/card/{slug}.svg`(1080×1350, 빈 문서 148개), 주간 빈칸 피드 `/feed.xml`(RSS 2.0, 새 이름 34개), 첫 화면 이름·질문 찾기(`/data/search.json`, 이름 580개·질문 54개). 3절에서 하지 않았다고 적은 RSS는 여기서 만들었다.
+- 문서: README 앞에 375px 글자 배치도, 색·글꼴·크기·여백 표, CSS 발췌를 싣고, 페이지별 제목·설명·공유 그림 표와 저장·갱신·오류 처리 코드 발췌를 더했다.
+- 문구: 위키 편집자의 여는 순간을 "수요일 밤 10시, 퇴근 뒤 위키백과 편집 창을 열었는데 쓸 주제가 없을 때"로 바꾸고 `/about`과 README를 맞췄다.
+- 테스트: `node --test tests/index.js` **194/194** 통과. `bash scripts/check-secrets.sh` 통과.
+- `node scripts/check-copy.mjs`: src·config·README·BUILD_SUMMARY 0건. `dist/`의 14건은 7절에 적은 외부 인용 제목 그대로다.
+- 배포 주소: https://not-yet-written.pages.dev. 문서 단계에서는 export와 배포를 하지 않았다.

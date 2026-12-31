@@ -36,6 +36,8 @@ export function defaultSiteUrl() {
 const nameHref = (slug) => `/n/${encodeURIComponent(slug)}`;
 const fieldHref = (key) => `/f/${encodeURIComponent(key)}`;
 const questionHref = (slug) => `/q/${encodeURIComponent(slug)}`;
+const cardHref = (slug) => `/card/${encodeURIComponent(slug)}.svg`;
+const FEED_LINK = '<a href="/feed.xml">주간 빈칸 피드(RSS)</a>';
 
 const safeJson = (obj) => JSON.stringify(obj)
   .replace(/</g, '\\u003c')
@@ -44,6 +46,11 @@ const safeJson = (obj) => JSON.stringify(obj)
 
 const chars = (s) => [...String(s == null ? '' : s)];
 const isLongName = (label) => chars(label).length >= 13;
+const isDocumented = (status) => status === 'exists' || status === 'redirect';
+// 문서가 없고, 읽어 볼 출처가 서로 다른 도메인에 있어 준비지를 열 수 있는 이름
+const canPrepare = (name) => isBlankStatus(name.wiki?.status)
+  && sourceDomainCount(name) >= THRESHOLDS.MIN_SOURCE_DOMAINS
+  && name.sources_checked !== false;
 
 // 출처를 아직 확인하지 않은 이름은 0곳으로 적지 않는다.
 const domainCountText = (name) => (
@@ -162,7 +169,7 @@ function renderFooter(env = process.env) {
   return `<footer class="foot"><div class="foot-in">
 <p class="source"><a href="https://www.genrank.com" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a></p>
 <p class="disclaimer">${esc(SOURCE_DISCLAIMER)}</p>
-<nav class="foot-nav" aria-label="안내"><a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a>${repoLink}</nav>
+<nav class="foot-nav" aria-label="안내"><a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a> · ${FEED_LINK}${repoLink}</nav>
 </div></footer>`;
 }
 
@@ -193,6 +200,7 @@ export function renderLayout({
 <meta name="twitter:title" content="${attr(ogTitle || title)}">
 <meta name="twitter:description" content="${attr(description)}">
 <meta name="twitter:image" content="${attr(image)}">
+<link rel="alternate" type="application/rss+xml" title="아직 없는 문서 — 주간 빈칸" href="/feed.xml">
 <link rel="stylesheet" href="/static/styles.css?v=${esc(week)}">
 ${ld}
 <script src="/static/app.js?v=${esc(week)}" defer></script>
@@ -290,12 +298,27 @@ function renderFlow(name, fieldKey) {
   )).join('')}</ol>`;
 }
 
+// 빈칸 카드에 적는 사실. 모르는 값은 0으로 적지 않고 항목째 뺀다.
+const blankCardFacts = (name) => [
+  name.mentions_4w >= 1 && `AI 답변 ${name.mentions_4w}번`,
+  sourceDomainCount(name) >= 1 && `인용 도메인 ${sourceDomainCount(name)}곳`,
+  '한국어 위키백과 문서 없음',
+].filter(Boolean);
+
+function renderBlankCardFigure(name) {
+  const href = attr(cardHref(name.slug));
+  return `<figure class="blank-card">
+<img src="${href}" width="1080" height="1350" alt="${attr(`${name.label} 빈칸 카드 — ${blankCardFacts(name).join(' · ')}`)}" loading="lazy">
+<figcaption>빈칸 카드(1080×1350 SVG) · 위키프로젝트·SNS에 붙일 때 <a href="${href}" download="${attr(`${name.label}-빈칸카드.svg`)}">내려받기</a></figcaption>
+</figure>`;
+}
+
 function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked = false, selfPage = false }) {
   const week = snapshot.edition.week_start;
   const status = name.wiki?.status;
   const blank = isBlankStatus(status);
   const filled = isFilledName(name);
-  const D = sourceDomainCount(name);
+  const canPrep = canPrepare(name);
   const label = name.label;
   const longCls = isLongName(label) ? ' name--long' : '';
 
@@ -313,7 +336,7 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
   let actions;
   let extra = '';
   let flow = '';
-  if (blank && D >= THRESHOLDS.MIN_SOURCE_DOMAINS && name.sources_checked !== false) {
+  if (canPrep) {
     if (!selfPage) flow = renderFlow(name, fieldKey);
     // 문서 준비지 안에서는 자기 자신으로 가는 버튼을 빼고, 다음 이름만 보여 준다.
     actions = selfPage
@@ -345,6 +368,7 @@ ${renderBlankFact({ snapshot, name, fieldKey, week })}
 ${renderNameLedger({ name, fieldKey, week })}
 ${auto}
 </div>
+${selfPage && canPrep ? renderBlankCardFigure(name) : ''}
 </article>`;
 }
 
@@ -420,7 +444,7 @@ ${ledger}
 <section class="side-block side-revisit" aria-labelledby="side-revisit-title"><h2 id="side-revisit-title">다시 오면 달라지는 것</h2>
 <p>${esc(daysUntilText(nextDays))} — 새 측정이 끝나면 평일에 반영되고, 첫 후보와 새로 나온 이름이 바뀐다.</p>
 ${newLine}
-<p>준비 중 목록은 브라우저에 남고(로그인 없음), 매주 갱신이 끝난 뒤 다시 열면 새로 나온 이름을 따로 모아 보여 준다. <a href="/status">갱신 상태</a> · <a href="/about">계산 방법</a></p>
+<p>준비 중 목록은 브라우저에 남고(로그인 없음), 매주 갱신이 끝난 뒤 다시 열면 새로 나온 이름을 따로 모아 보여 준다. 새 이름은 ${FEED_LINK}로도 받는다. <a href="/status">갱신 상태</a> · <a href="/about">계산 방법</a></p>
 </section>
 </aside>`;
 }
@@ -445,6 +469,14 @@ function breadcrumbJsonLd(items) {
     })),
   };
 }
+
+// 스크립트가 없으면 GET /f로 넘어가 분야 목록이 열린다.
+const renderFind = () => `<form class="find" role="search" action="/f" method="get">
+<label class="find-label" for="find-q">이름·질문 찾기</label>
+<input id="find-q" name="q" type="search" placeholder="이름이나 질문을 넣어 보기 (예: 우봉고)" autocomplete="off">
+<button type="submit">찾기</button>
+<ul id="find-results" class="find-results" hidden></ul>
+</form>`;
 
 export function renderHomePage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
   const state = pageState(snapshot, now);
@@ -480,7 +512,8 @@ ${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href=
   const body = `<div class="frontpage">
 <div class="frontpage-main">
 <p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
-<p class="lead lead-home">AI 답변과 한국어 위키백과를 대조해 찾은 빈칸으로 첫 문서를 준비한다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
+<p class="lead lead-home">AI 답변에는 나오는데 위키백과에는 없는 이름을 찾아, 첫 문서 쓸 준비물을 만든다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
+${renderFind()}
 ${renderChips(null, { home: true })}
 ${sheet}
 <section class="news" aria-label="이번 주 소식">
@@ -642,7 +675,7 @@ function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
   const blank = isBlankStatus(name.wiki?.status);
   if (!blank) return '';
   const sources = Array.isArray(name.sources) ? name.sources : [];
-  const canPrep = D >= THRESHOLDS.MIN_SOURCE_DOMAINS && name.sources_checked !== false;
+  const canPrep = canPrepare(name);
 
   const srcItems = sources.map((s) => {
     const title = s.title ? s.title : s.url;
@@ -867,7 +900,7 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
   const body = `<article class="doc">
 <h1 class="doc-title">이 서비스에 대하여</h1>
 <p class="lead">${esc(LOGLINE)}</p>
-<p>평일 밤, 새 문서를 하나 쓰고 싶은데 주제가 떠오르지 않는 사람이 연다. 보드게임·산·영화처럼 잘 아는 분야를 고르면, AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 한 장씩 보여 준다. 결과는 순위표가 아니라 문서를 쓰기 위한 준비물이다.</p>
+<p>수요일 밤 10시. 퇴근하고 위키백과 편집 창을 열었는데 쓸 주제가 없다. 그럴 때 여는 서비스다. 보드게임·산·영화처럼 잘 아는 분야를 고르면, AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 한 장씩 보여 준다. 결과는 순위표가 아니라 문서를 쓰기 위한 준비물이다.</p>
 
 <h2 id="workflow">3분 워크플로 — 누가 언제 쓰나</h2>
 <table class="data-table persona-table">
@@ -908,7 +941,7 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <p>보여 주는 데이터는 ${esc(week)} 주 측정 에디션을 저장한 파일(JSON 스냅샷)에서 읽는다. 방문할 때 GenRank.com API를 부르지 않는다. 갱신 스크립트가 <code>GET /runs</code>에서 새 주가 completed가 된 것을 확인한 뒤에만 분야 목록·matrix·rankings·citations·overview·질문 결과를 받아 새 에디션을 만들고, 게시 조건을 통과하면 교체한다. 일요일(KST)에는 호출 코드가 아예 실행되지 않는다. 갱신 결과와 남은 한도는 <a href="/status">상태</a> 화면에 있다.</p>
 
 <h2>출처 표기와 API 약관</h2>
-<p>모든 화면과 공유 그림에 <strong>출처: GenRank.com</strong>을 적는다. 이 서비스는 GenRank.com 또는 위키미디어 재단이 만들거나 보증한 서비스가 아니다. GenRank.com 데이터는 API v2 실응답만 쓰고, 지수 561개 분야 중 12개 분야의 상위 이름만 다룬다. 답변 원문(response_text)은 읽지도 저장하지도 않으며, 내려받기용 전체 데이터나 공개 API를 두지 않는다. AI 답변에 나온 횟수는 품질이나 판매 순위가 아니고, 문서를 만들 근거도 되지 않는다. 이용 조건: <a href="https://www.genrank.com/terms#data-license" target="_blank" rel="noopener noreferrer">GenRank.com 약관</a> · <a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener noreferrer">API 문서</a> · <a href="https://www.genrank.com/data" target="_blank" rel="noopener noreferrer">데이터 안내</a></p>
+<p>모든 화면과 공유 그림에 <strong>출처: GenRank.com</strong>을 적는다. 이 서비스는 GenRank.com 또는 위키미디어 재단이 만들거나 보증한 서비스가 아니다. GenRank.com 데이터는 API v2 실응답만 쓰고, 지수 561개 분야 중 12개 분야의 상위 이름만 다룬다. 답변 원문(response_text)은 읽지도 저장하지도 않으며, GenRank.com 전체 데이터의 내려받기나 공개 API를 두지 않는다. AI 답변에 나온 횟수는 품질이나 판매 순위가 아니고, 문서를 만들 근거도 되지 않는다. 첫 화면의 찾기 상자는 화면에 이미 나오는 이름·분야·횟수·질문만 담은 색인(<code>/data/search.json</code>)을 읽는다. 이용 조건: <a href="https://www.genrank.com/terms#data-license" target="_blank" rel="noopener noreferrer">GenRank.com 약관</a> · <a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener noreferrer">API 문서</a> · <a href="https://www.genrank.com/data" target="_blank" rel="noopener noreferrer">데이터 안내</a></p>
 
 <h2>개인정보</h2>
 <p>로그인·회원가입이 없고, 이 서비스의 코드가 만드는 쿠키가 없으며, 분석 도구와 제3자 스크립트·글꼴을 쓰지 않는다. 마지막으로 고른 분야와 준비 중 목록은 브라우저의 <code>localStorage</code>에만 저장되고 서버로 보내지 않는다. 준비 중 목록은 화면 위쪽에서 한 번에 지울 수 있다. 준비 시점의 위키백과 재확인 요청에는 이름의 slug만 보내고, 서버가 제목만 위키백과에 묻는다. 접속 처리 과정에서 호스팅 사업자(Cloudflare)가 IP 주소를 다룬다. 위키백과 편집 창을 연 뒤의 계정·IP 처리는 위키백과 정책을 따른다.</p>
@@ -1028,6 +1061,7 @@ export function renderSitemap(snapshot, siteUrl = defaultSiteUrl(), now = new Da
   add(`${base}/`);
   add(`${base}/f`);
   add(`${base}/about`);
+  add(`${base}/feed.xml`);
   for (const f of FIELDS) add(`${base}${fieldHref(f.key)}`);
   for (const n of Object.values(snapshot.names || {})) {
     if (n && n.slug && (n.mentions_4w || 0) >= 1) add(`${base}${nameHref(n.slug)}`);
@@ -1121,4 +1155,140 @@ ${labelSvg}
 ${bodySvg}
 <text x="120" y="552" font-family="'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" font-size="24" fill="#4C5A53">출처: GenRank.com · ${esc(week)} 주 측정</text>
 </svg>`;
+}
+
+const byMentions = (a, b) => (b.mentions_4w || 0) - (a.mentions_4w || 0);
+const CARD_NAME_SIZES = [132, 116, 100, 88, 76, 66, 58, 50, 42];
+const CARD_WIDTH = 864; // 원고면 1080×1350 안쪽 글자 폭
+
+// 이름이 두 줄 안에 들어가는 가장 큰 글자. 되도록 낱말 가운데서 끊지 않는다.
+function fitCardName(label) {
+  const longest = Math.max(...label.split(/\s+/).map((w) => chars(w).length));
+  const fits = CARD_NAME_SIZES
+    .map((size) => ({ size, max: Math.floor(CARD_WIDTH / size) }))
+    .map((f) => ({ ...f, lines: wrapText(label, f.max) }))
+    .filter((f) => f.lines.length <= 2);
+  const best = fits.find((f) => longest <= f.max) || fits[0];
+  if (best) return best;
+  const size = CARD_NAME_SIZES.at(-1);
+  const max = Math.floor(CARD_WIDTH / size);
+  const [first, second] = wrapText(label, max);
+  return { size, lines: [first, `${chars(second).slice(0, max - 1).join('')}…`] };
+}
+
+// 문서가 없는 이름 하나를 원고지 한 장에 적은 공유 카드. 문서가 있거나 단정할 수 없으면 만들지 않는다.
+export function renderBlankCardSvg(snapshot, slug, { now = new Date(), siteUrl = defaultSiteUrl() } = {}) {
+  const name = findNameBySlug(snapshot, slug);
+  if (!name || !isBlankStatus(name.wiki?.status)) return null;
+  const week = snapshot.edition?.week_start || '';
+  const sans = "font-family=\"'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif\"";
+  const serif = "font-family=\"'Noto Serif KR', 'Apple SD Gothic Neo', 'Malgun Gothic', serif\"";
+  const facts = blankCardFacts(name);
+
+  const { size, lines } = fitCardName(name.label);
+  const step = Math.round(size * 1.18);
+  const firstLine = Math.round(345 - ((lines.length - 1) * step) / 2 + size * 0.36);
+  const nameSvg = lines.map((ln, idx) => (
+    `<text x="108" y="${firstLine + idx * step}" ${serif} font-size="${size}" font-weight="600" fill="#B0281F">${esc(ln)}</text>`
+  )).join('\n');
+
+  // 비어 있는 원고지 열 칸 세 줄
+  const cell = CARD_WIDTH / 10;
+  const gridSvg = [530, 628, 726].map((y) => {
+    const bars = Array.from({ length: 9 }, (_, i) => `M${(108 + cell * (i + 1)).toFixed(1)} ${y}v${cell}`).join('');
+    return `<rect x="108" y="${y}" width="${CARD_WIDTH}" height="${cell}" fill="none" stroke="#B9C4BD" stroke-width="2"/><path d="${bars}" stroke="#B9C4BD" stroke-width="2"/>`;
+  }).join('\n');
+
+  const factsSvg = facts.map((fact, idx) => (
+    `<text x="108" y="${914 + idx * 82}" ${sans} font-size="44" font-weight="600" fill="#17211C">${esc(fact)}</text>
+<path d="M108 ${940 + idx * 82}h${CARD_WIDTH}" stroke="#B9C4BD" stroke-width="2"/>`
+  )).join('\n');
+
+  // 긴 주소는 글자를 줄여 원고면 안에 둔다. 한글은 1em, 나머지는 0.6em으로 어림한다.
+  const address = `${siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')}/n/${name.slug}`;
+  const addressEm = chars(address).reduce((sum, c) => sum + (c.codePointAt(0) < 0x1100 ? 0.6 : 1), 0);
+  const addressSize = Math.min(28, Math.floor(CARD_WIDTH / addressEm));
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" role="img" aria-label="${attr(`${name.label} — ${facts.join(' · ')}`)}">
+<rect width="1080" height="1350" fill="#E6ECE8"/>
+<rect x="48" y="48" width="984" height="1254" fill="#FCFDFB" stroke="#B9C4BD" stroke-width="2"/>
+<text x="108" y="136" ${sans} font-size="32" fill="#4C5A53">아직 없는 문서</text>
+<path d="M108 164h${CARD_WIDTH}" stroke="#17211C" stroke-width="3"/>
+${nameSvg}
+${gridSvg}
+<path d="M126 546v54" stroke="#17211C" stroke-width="4"/>
+${factsSvg}
+<text x="108" y="1198" ${sans} font-size="28" fill="#4C5A53">출처: GenRank.com · ${esc(week)} 주 측정</text>
+<text x="108" y="1244" ${sans} font-size="${addressSize}" fill="#4C5A53">${esc(address)}</text>
+</svg>`;
+}
+
+const XML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
+// XML 1.0이 허용하지 않는 제어 문자는 지운다. 하나라도 남으면 피드 전체를 읽지 못한다.
+const escXml = (s) => String(s ?? '')
+  .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, '')
+  .replace(/[&<>"']/g, (c) => XML_ENTITIES[c]);
+
+const FEED_FALLBACK_MAX = 20;
+
+// 이번 주 새로 나온 이름. 없으면 준비할 수 있는 빈 문서를 답변 횟수 순으로 대신 보낸다.
+function feedNames(snapshot) {
+  const fresh = newNamesOf(snapshot);
+  if (fresh.length) return fresh;
+  return Object.values(snapshot.names || {}).filter(canPrepare).sort(byMentions).slice(0, FEED_FALLBACK_MAX);
+}
+
+function feedStatusText(status) {
+  if (isBlankStatus(status)) return '한국어 위키백과 문서 없음';
+  return isDocumented(status) ? '한국어 위키백과 문서 생김' : '한국어 위키백과 문서 유무 확인 필요';
+}
+
+export function renderFeedXml(snapshot, { now = new Date(), siteUrl = defaultSiteUrl() } = {}) {
+  const base = siteUrl.replace(/\/+$/, '');
+  const items = feedNames(snapshot).map((name) => {
+    const { label, mentions_4w: mentions, wiki } = name;
+    const status = feedStatusText(wiki?.status);
+    const title = `${label} — ${mentions >= 1 ? `AI 답변 ${mentions}번 · ` : ''}${status}`;
+    const sentence = mentions >= 1 ? f1Sentence({ label, mentions, status: wiki?.status }) : `${label}: ${status}.`;
+    const link = escXml(`${base}${nameHref(name.slug)}`);
+    return `<item>
+<title>${escXml(title)}</title>
+<link>${link}</link>
+<guid isPermaLink="true">${link}</guid>
+<description>${escXml(`${sentence} 출처: GenRank.com`)}</description>
+</item>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xml:lang="ko"><channel>
+<title>아직 없는 문서 — 이번 주 빈칸</title>
+<link>${escXml(`${base}/`)}</link>
+<description>AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이름을 매주 골라 보낸다. 출처: GenRank.com</description>
+<language>ko</language>
+<lastBuildDate>${now.toUTCString()}</lastBuildDate>
+${items.join('\n')}
+</channel></rss>
+`;
+}
+
+// 첫 화면 찾기 상자가 읽는 색인. 화면에 이미 나오는 값만 담는다.
+export function renderSearchIndex(snapshot) {
+  const names = Object.values(snapshot.names || {}).filter((n) => n && n.slug).sort(byMentions).map((name) => {
+    const status = name.wiki?.status;
+    const blank = isBlankStatus(status);
+    return {
+      slug: name.slug,
+      label: name.label,
+      fieldKey: name.category_key,
+      field: FIELD_BY_KEY[name.category_key]?.name || '',
+      mentions: name.mentions_4w ?? null,
+      domains: sourceDomainCount(name),
+      blank,
+      // 단정할 수 없는 이름을 '문서 있음'으로 보이지 않게 따로 표시한다.
+      ...(!blank && !isDocumented(status) ? { unsure: true } : {}),
+    };
+  });
+  const questions = Object.values(snapshot.questions || {})
+    .filter((q) => q && Array.isArray(q.blank_slugs) && q.blank_slugs.length > 0)
+    .map((q) => ({ slug: q.slug, text: q.text, blankCount: q.blank_slugs.length }));
+  return JSON.stringify({ names, questions });
 }

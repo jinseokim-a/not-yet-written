@@ -75,7 +75,7 @@ export const flowSteps = ({ checkedAt, pages, sections }) => [
 export const PERSONAS = Object.freeze([
   {
     who: '위키 편집자',
-    when: '평일 밤, 새 문서를 하나 쓰고 싶은데 주제가 없을 때',
+    when: '수요일 밤 10시, 퇴근 뒤 위키백과 편집 창을 열었는데 쓸 주제가 없을 때',
     does: '분야를 고르고 이름 위의 세 값을 본 뒤 「이 문서 준비하기」를 누른다',
     keeps: '읽은 출처만 들어간 위키 문법 뼈대와 열린 편집 창',
   },

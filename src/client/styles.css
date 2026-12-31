@@ -119,6 +119,29 @@ ul { margin: 0; padding: 0; list-style: none; }
 .page-home .lead-home { order: 1; }
 .page-home .news { order: 2; }
 
+/* ── 이름·질문 찾기: 휴대폰은 라벨 아래 입력칸과 버튼, 600px부터 한 줄 ── */
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; min-width: 0; }
+.find-label { flex: 1 0 100%; font-size: 13px; line-height: 19px; color: var(--ink-soft); }
+.find input, .find button {
+  min-height: 44px; margin: 0; border: 1px solid var(--control); border-radius: 3px;
+  background: var(--sheet); color: var(--ink); font: inherit; font-size: 16px; line-height: 24px;
+}
+.find input { flex: 1 1 0; min-width: 0; padding: 0 12px; -webkit-appearance: none; appearance: none; }
+.find input::placeholder { color: var(--ink-soft); opacity: 1; font-size: 15px; }
+.find button { flex: none; padding: 0 16px; font-weight: 600; cursor: pointer; }
+.find button:hover { border-color: var(--ink); }
+.find-results {
+  flex: 1 0 100%; min-width: 0; max-width: 100%;
+  background: var(--sheet); border-bottom: 1px solid var(--rule);
+}
+.find-results li { border-top: 1px solid var(--rule); }
+.find-results a {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px;
+  min-height: 44px; padding: 9px 12px; font-size: 16px; line-height: 25px;
+}
+.find-hit-meta { color: var(--ink-soft); font-size: 13px; line-height: 21px; }
+.find-empty { padding: 9px 12px; font-size: 15px; line-height: 25px; color: var(--ink-soft); }
+
 /* ── 분야 칩: 휴대폰에서는 한 줄로 밀어 본다 ── */
 .chips {
   display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto;
@@ -229,6 +252,12 @@ ul { margin: 0; padding: 0; list-style: none; }
   font-family: var(--sans); font-size: 16px; line-height: 24px; color: var(--link);
   background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
 }
+
+/* ── 빈칸 카드: 원고면 안에서 1080:1350 비율 그대로 ── */
+.blank-card { width: 100%; margin: 18px 0 0; }
+.blank-card img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.blank-card figcaption { margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--ink-soft); }
+.blank-card a { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ── 옆판: 휴대폰에서는 원고면 아래로 이어진다 ── */
 .evidence-side { min-width: 0; margin-top: 30px; border-top: 2px solid var(--ink); }
@@ -424,6 +453,9 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
   .tagline { font-size: 31px; line-height: 40px; margin: 4px 0 10px; }
   .lead-home { font-size: 16px; line-height: 26px; margin: 0 0 16px; }
   .lead-meta { font-size: 14.5px; }
+  .find { gap: 0 10px; margin-bottom: 14px; }
+  .find-label { flex: none; font-size: 14px; }
+  .find-results { margin-top: 8px; }
   .chips { flex-wrap: wrap; overflow: visible; margin: 0 0 18px; padding: 0; }
 
   .sheet { margin: 0; padding: 26px 32px 28px; }
@@ -440,6 +472,7 @@ a.src-q { display: inline-flex; align-items: center; min-height: 36px; font-size
   .flow-body { display: block; margin-top: 6px; }
   .flow-body b, .flow-body span { display: block; }
 
+  .blank-card { max-width: 360px; margin: 24px auto 0; }
   .blank-fact { font-size: 16px; line-height: 26px; }
   .ledger-row { grid-template-columns: 8.4em minmax(0, 1fr); padding: 9px 0; }
   .ledger-field .ledger-row { grid-template-columns: 8.6em minmax(0, 1fr); }

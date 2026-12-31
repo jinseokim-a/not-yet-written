@@ -8,6 +8,7 @@ import { dispatch } from '../src/server/app.mjs';
 import { defaultSiteUrl } from '../src/server/render.mjs';
 import { loadSnapshot, DEFAULT_STORE_DIR } from '../src/server/store.mjs';
 import { FIELDS } from '../config/fields.mjs';
+import { isBlankStatus } from '../src/core/match.mjs';
 
 const APP_DIR = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP_DIR, 'dist');
@@ -62,6 +63,7 @@ async function main() {
     if (!n || !n.slug) continue;
     await emit(`/n/${encodeURIComponent(n.slug)}`, { html: true });
     await emit(`/og/n/${encodeURIComponent(n.slug)}.svg`);
+    if (isBlankStatus(n.wiki?.status)) await emit(`/card/${encodeURIComponent(n.slug)}.svg`);
     slugs.push(n.slug);
   }
   for (const f of FIELDS) await emit(`/og/f/${encodeURIComponent(f.key)}.svg`);
@@ -72,6 +74,8 @@ async function main() {
   }
   await emit('/sitemap.xml');
   await emit('/robots.txt');
+  await emit('/feed.xml');
+  await emit('/data/search.json');
   await emit('/static/styles.css');
   await emit('/static/app.js');
 
@@ -86,7 +90,21 @@ async function main() {
   }
   mkdirSync(join(DIST, 'data'), { recursive: true });
   writeFileSync(join(DIST, 'data', 'names.json'), JSON.stringify(nameIndex), 'utf8');
-  writeFileSync(join(DIST, '_headers'), `/static/*\n  Cache-Control: public, max-age=3600\n/og/*\n  Cache-Control: public, max-age=604800\n/data/*\n  Cache-Control: public, max-age=300\n`, 'utf8');
+  // 한 주소가 두 규칙에 걸리면 같은 헤더의 값이 쉼표로 이어지므로 /data/는 파일마다 적는다.
+  writeFileSync(join(DIST, '_headers'), `/static/*
+  Cache-Control: public, max-age=3600
+/og/*
+  Cache-Control: public, max-age=604800
+/card/*
+  Cache-Control: public, max-age=604800
+/feed.xml
+  Content-Type: application/rss+xml; charset=utf-8
+  Cache-Control: public, max-age=1800
+/data/names.json
+  Cache-Control: public, max-age=300
+/data/search.json
+  Cache-Control: public, max-age=3600
+`, 'utf8');
 
   const mode = snapshot.mode === 'live' ? 'live 스냅샷' : '예시 스냅샷(가상의 예시 데이터)';
   console.log(`정적 배포본 생성: ${DIST}`);

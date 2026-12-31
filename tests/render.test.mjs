@@ -628,3 +628,170 @@ test('스타일: 새 요소의 규칙과 태블릿·데스크톱 구간이 있�
   }
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, '중괄호 짝');
 });
+
+// ── 빈칸 카드·주간 피드·찾기 ──
+const BASE = { snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE, env: {} };
+const cardPath = (slug) => `/card/${encodeURIComponent(slug)}.svg`;
+const namePage = (snapshot, slug) => R.renderNamePage({ snapshot, slug, now: NOW_IN_WEEK, siteUrl: SITE }).html;
+const cardSvg = (snapshot, slug, siteUrl = SITE) => R.renderBlankCardSvg(snapshot, slug, { now: NOW_IN_WEEK, siteUrl });
+
+test('빈칸 카드: 1080×1350에 이름·세 값·출처·주소가 스냅샷 값으로 들어간다', () => {
+  const snap = clone(FIXTURE);
+  const name = findBlankWithD(snap, 2);
+  name.mentions_4w = 4321;
+  const svg = cardSvg(snap, name.slug, 'https://example.test');
+  assert.ok(svg.includes('width="1080" height="1350" viewBox="0 0 1080 1350"'));
+  for (const text of [
+    `>${name.label}</text>`, '>AI 답변 4321번<', `>인용 도메인 ${name.source_domain_count}곳<`, '>한국어 위키백과 문서 없음<',
+    '>출처: GenRank.com · 2026-12-20 주 측정<', `>example.test/n/${name.slug}<`,
+  ]) assert.ok(svg.includes(text), text);
+  assert.equal(/style="|undefined|null|NaN/.test(svg), false);
+
+  name.mentions_4w = null;
+  Object.assign(name, { sources: [], source_domains: [], source_domain_count: 0 });
+  const unknown = cardSvg(snap, name.slug);
+  assert.equal(/AI 답변|인용 도메인/.test(unknown), false, '모르는 값은 줄째 뺀다');
+  assert.ok(unknown.includes('한국어 위키백과 문서 없음'));
+});
+
+test('빈칸 카드: 긴 이름은 두 줄 안에 줄이고 특수 문자를 이스케이프한다', () => {
+  const snap = clone(FIXTURE);
+  const name = findBlankWithD(snap, 2);
+  const nameLines = () => [...cardSvg(snap, name.slug).matchAll(/fill="#B0281F">([^<]*)</g)].map((m) => m[1]);
+  name.label = '사육신역사공원';
+  assert.deepEqual(nameLines(), ['사육신역사공원'], '낱말 가운데서 끊지 않는다');
+  name.label = '<b>"가" & 나</b>';
+  assert.deepEqual(nameLines().join(' '), '&lt;b&gt;&quot;가&quot; &amp; 나&lt;/b&gt;');
+  name.label = '가나다라 '.repeat(30).trim();
+  assert.equal(nameLines().length, 2);
+  assert.ok(nameLines()[1].endsWith('…'), '다 들어가지 않으면 줄임표');
+});
+
+test('빈칸 카드: 문서가 있거나 단정할 수 없는 이름·없는 slug는 null이고 404', async () => {
+  const documented = Object.values(FIXTURE.names).find((n) => n.wiki.status === 'exists');
+  const ambiguous = Object.values(FIXTURE.names).find((n) => n.wiki.status === 'disambiguation');
+  const blank = findBlankWithD(FIXTURE, 2);
+  for (const slug of [documented.slug, ambiguous.slug, 'no-such-slug']) {
+    assert.equal(cardSvg(FIXTURE, slug), null, slug);
+    const res = await dispatch({ ...BASE, pathname: cardPath(slug) });
+    assert.equal(res.status, 404, slug);
+    assert.equal(res.headers['Content-Type'], 'text/html; charset=utf-8');
+    assert.ok(res.body.includes('찾는 페이지가 없다'));
+  }
+  assert.equal((await dispatch({ ...BASE, pathname: '/card/%E0%A4%A.svg' })).status, 404, '깨진 주소');
+  const ok = await dispatch({ ...BASE, pathname: cardPath(blank.slug) });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers['Content-Type'], 'image/svg+xml; charset=utf-8');
+  assert.equal(ok.headers['Cache-Control'], 'public, max-age=604800');
+  assert.equal(ok.body, cardSvg(FIXTURE, blank.slug));
+});
+
+test('이름 페이지: 카드 미리보기와 내려받기는 준비할 수 있는 이름에만 있다', () => {
+  const name = findBlankWithD(FIXTURE, 2);
+  const figure = blockOf(namePage(FIXTURE, name.slug), 'figure', 'blank-card');
+  assert.ok(figure.includes(`<img src="${cardPath(name.slug)}" width="1080" height="1350"`));
+  assert.ok(figure.includes(`alt="${name.label} 빈칸 카드 — AI 답변 ${name.mentions_4w}번 · 인용 도메인 ${name.source_domain_count}곳 · 한국어 위키백과 문서 없음"`));
+  assert.ok(figure.includes(`<a href="${cardPath(name.slug)}" download="${name.label}-빈칸카드.svg">내려받기</a>`));
+
+  const documented = Object.values(FIXTURE.names).find((n) => n.wiki.status === 'exists');
+  const unchecked = clone(FIXTURE);
+  R.findNameBySlug(unchecked, name.slug).sources_checked = false;
+  assert.equal(namePage(FIXTURE, documented.slug).includes('/card/'), false, '문서 있음');
+  assert.equal(namePage(FIXTURE, findBlankWithLowD(FIXTURE).slug).includes('/card/'), false, '출처 부족');
+  assert.equal(namePage(unchecked, name.slug).includes('/card/'), false, '출처 확인 전');
+});
+
+test('피드: 이번 주 새 이름마다 제목·주소·문장이 있다', async () => {
+  const xml = R.renderFeedXml(FIXTURE, { now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+  assert.ok(xml.includes('<rss version="2.0" xml:lang="ko"><channel>'));
+  assert.ok(xml.includes('<title>아직 없는 문서 — 이번 주 빈칸</title>'));
+  assert.ok(xml.includes('<lastBuildDate>Tue, 22 Dec 2026 01:00:00 GMT</lastBuildDate>'));
+  assert.equal((xml.match(/<item>/g) || []).length, FIXTURE.new_name_ids.length);
+  for (const id of FIXTURE.new_name_ids) {
+    const name = FIXTURE.names[id];
+    const link = `${SITE}/n/${encodeURIComponent(name.slug)}`;
+    assert.ok(xml.includes(`<title>${name.label} — AI 답변 ${name.mentions_4w}번 · 한국어 위키백과 문서 없음</title>`), name.label);
+    assert.ok(xml.includes(`<link>${link}</link>\n<guid isPermaLink="true">${link}</guid>`));
+  }
+  assert.ok(xml.includes('한국어 위키백과에는 아직 문서가 없다. 출처: GenRank.com</description>'));
+
+  const res = await dispatch({ ...BASE, pathname: '/feed.xml' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Content-Type'], 'application/rss+xml; charset=utf-8');
+  assert.equal(res.headers['Cache-Control'], 'public, max-age=1800');
+  assert.equal(res.body, xml);
+});
+
+test('피드: 문서가 생긴 이름·XML 이스케이프·새 이름이 없는 주', () => {
+  const snap = clone(FIXTURE);
+  const name = snap.names[snap.new_name_ids[0]];
+  snap.new_name_ids = [name.id];
+  name.label = `A&B <'"\u0007>`;
+  name.wiki.status = 'exists';
+  const xml = R.renderFeedXml(snap, { now: NOW_IN_WEEK, siteUrl: SITE });
+  assert.ok(xml.includes(`<title>A&amp;B &lt;&apos;&quot;&gt; — AI 답변 ${name.mentions_4w}번 · 한국어 위키백과 문서 생김</title>`));
+  assert.equal(xml.includes('문서 없음'), false);
+
+  snap.new_name_ids = [];
+  const expected = Object.values(snap.names)
+    .filter((n) => isBlankStatus(n.wiki.status) && n.source_domain_count >= 2)
+    .sort((a, b) => b.mentions_4w - a.mentions_4w).slice(0, 20);
+  const links = [...R.renderFeedXml(snap, { now: NOW_IN_WEEK, siteUrl: SITE }).matchAll(/<guid[^>]*>[^<]*\/n\/([^<]+)</g)].map((m) => decodeURIComponent(m[1]));
+  assert.ok(expected.length > 0);
+  assert.deepEqual(links, expected.map((n) => n.slug));
+});
+
+test('찾기 색인: 이름·질문이 스냅샷 값과 같고 답변 횟수 순이다', async () => {
+  const snap = clone(FIXTURE);
+  const unsure = findBlankWithD(snap, 2);
+  unsure.wiki.status = 'needs_check';
+  const { names, questions } = JSON.parse(R.renderSearchIndex(snap));
+  assert.equal(names.length, Object.keys(snap.names).length);
+  for (const [i, hit] of names.entries()) {
+    const name = R.findNameBySlug(snap, hit.slug);
+    const { unsure: flag, ...values } = hit;
+    assert.deepEqual(values, {
+      slug: name.slug, label: name.label, fieldKey: name.category_key,
+      field: FIELDS.find((f) => f.key === name.category_key).name,
+      mentions: name.mentions_4w, domains: name.source_domain_count, blank: isBlankStatus(name.wiki.status),
+    });
+    assert.equal(flag, ['needs_check', 'disambiguation'].includes(name.wiki.status) ? true : undefined, name.label);
+    if (i) assert.ok(names[i - 1].mentions >= hit.mentions, '내림차순');
+  }
+  assert.deepEqual(questions, Object.values(snap.questions).filter((q) => q.blank_slugs.length > 0)
+    .map((q) => ({ slug: q.slug, text: q.text, blankCount: q.blank_slugs.length })));
+
+  const res = await dispatch({ ...BASE, pathname: '/data/search.json' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['Content-Type'], 'application/json; charset=utf-8');
+  assert.equal(res.headers['Cache-Control'], 'public, max-age=3600');
+  assert.equal(res.body, R.renderSearchIndex(FIXTURE));
+});
+
+test('홈: 찾기 상자는 소개와 분야 칩 사이에, 피드 링크는 head·옆판·푸터에 있다', () => {
+  const { html } = R.renderHomePage({ snapshot: FIXTURE, now: NOW_IN_WEEK, siteUrl: SITE });
+  const form = blockOf(html, 'form', 'find');
+  assert.ok(form.includes('role="search" action="/f" method="get"'), '스크립트가 없으면 분야 목록으로 간다');
+  assert.ok(form.includes('<label class="find-label" for="find-q">') && form.includes('id="find-q"'));
+  assert.ok(form.includes('id="find-results" class="find-results" hidden'));
+  const at = ['class="lead lead-home"', 'class="find"', 'class="chips"'].map((s) => html.indexOf(s));
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+
+  const head = html.slice(0, html.indexOf('</head>'));
+  assert.ok(head.includes('<link rel="alternate" type="application/rss+xml" title="아직 없는 문서 — 주간 빈칸" href="/feed.xml">'));
+  assert.ok(sectionOf(html, 'side-revisit').includes('href="/feed.xml"'));
+  assert.ok(html.slice(html.indexOf('<footer')).includes('href="/feed.xml"'));
+});
+
+test('찾기 스크립트와 새 요소의 스타일이 있다', () => {
+  const read = (file) => readFileSync(fileURLToPath(new URL(`../src/client/${file}`, import.meta.url)), 'utf8');
+  const js = read('app.js');
+  assert.ok(js.includes("'find-q'") && js.includes("'/data/search.json'"));
+  assert.equal(/innerHTML|insertAdjacentHTML/.test(js), false, '넣은 글자를 HTML로 그리지 않는다');
+  const css = read('styles.css');
+  const base = css.slice(0, css.indexOf('\n@media (min-width: 600px) {'));
+  for (const rule of ['.find {', '.find-label {', '.find input', '.find button', '.find-results {', '.find-results a {', '.find-hit-meta {', '.find-empty {', '.blank-card {', '.blank-card img {', '.blank-card figcaption {']) {
+    assert.ok(base.includes(rule), rule);
+  }
+});
