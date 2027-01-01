@@ -9,6 +9,7 @@ import {
   f1Sentence, f2Sentence, needsCheckNote, f3Sentence, f4Sentence, f5Sentence,
   notEnoughSourcesTitle, daysUntilText, newNamesText, filledSentence, stateCopy, fillCopy,
   blankAxisTerms, contrastSentence, zeroArticleSentence, peerSentence, gapSentence, flowSteps,
+  hasParadox, paradoxLabel, paradoxQuote,
   PERSONAS, WORKFLOW_NOTE, SITE_NAME, TAGLINE, LOGLINE, SOURCE_DISCLAIMER, CALC_NOTE, CAUTION_NOTE,
 } from '../core/copy.mjs';
 import {
@@ -280,6 +281,39 @@ function renderBlankAxis(name) {
     .join(' <span class="axis-x">×</span> ')}</p>`;
 }
 
+const TALLY_MAX = 100;
+
+// 이름 위의 맞대조표: 눈금은 AI 답변 한 번에 하나씩 긋고, 위키백과 쪽은 빈 줄로 둔다.
+function renderParadox(mentions, cls = '') {
+  const ticks = '<span class="tick"></span>'.repeat(Math.min(mentions, TALLY_MAX));
+  const more = mentions > TALLY_MAX ? '<span class="tally-more">+</span>' : '';
+  return `<div class="paradox${cls ? ` ${cls}` : ''}" role="group" aria-label="${attr(paradoxLabel(mentions))}">
+<div class="paradox-side paradox-ai">
+<p class="paradox-k">AI 답변 · 최근 4주</p>
+<p class="paradox-n"><b>${esc(mentions)}</b><span class="paradox-u">번</span></p>
+<p class="tally" aria-hidden="true">${ticks}${more}</p>
+</div>
+<span class="paradox-rule" aria-hidden="true"></span>
+<div class="paradox-side paradox-wiki">
+<p class="paradox-k">한국어 위키백과</p>
+<p class="paradox-n paradox-n-zero"><b>0</b><span class="paradox-u">줄</span></p>
+<p class="tally-blank" aria-hidden="true"></p>
+</div>
+</div>`;
+}
+
+function renderSheetShare(name, week) {
+  const quote = paradoxQuote(name, week);
+  const copy = quote
+    ? `<button type="button" class="link-button" data-copy-quote data-quote="${attr(quote)}">한 줄 공유 문장 복사</button>
+<span class="share-dot" aria-hidden="true">·</span>
+`
+    : '';
+  return `<p class="sheet-share">
+${copy}<a href="${attr(cardHref(name.slug))}" download="${attr(`${name.label}-빈칸카드.svg`)}">빈칸 카드 내려받기 · 1080×1350 SVG</a>
+</p>`;
+}
+
 function renderBlankFact({ snapshot, name, fieldKey, week }) {
   if (!isBlankStatus(name.wiki?.status)) return '';
   const contrast = contrastSentence({
@@ -362,10 +396,12 @@ function renderSheetMain({ snapshot, name, fieldKey, now, siteUrl, autoChecked =
 
   return `<article class="sheet" aria-labelledby="sheet-name">
 ${renderBlankAxis(name)}
+${hasParadox(name) ? renderParadox(name.mentions_4w) : ''}
 <h1 id="sheet-name" class="name${longCls}">${esc(label)}${cursor}</h1>
 <p class="conclusion">${conclusion}</p>
 ${extra}
 <div class="actions">${actions}</div>
+${canPrep ? renderSheetShare(name, week) : ''}
 ${flow}
 <div class="evidence">
 ${renderBlankFact({ snapshot, name, fieldKey, week })}
@@ -491,7 +527,7 @@ const renderWeekStrip = ({ week, newCount }) => (
 );
 
 const renderCopyQuoteButton = (quote) => (
-  `<button type="button" id="copy-quote" class="link-button" data-quote="${attr(quote)}">한 줄 인용 복사</button>`
+  `<button type="button" id="copy-quote" class="link-button" data-copy-quote data-quote="${attr(quote)}">한 줄 인용 복사</button>`
 );
 
 function renderInsightCard(snapshot, week) {
@@ -703,10 +739,33 @@ const evidenceItem = ({ label, href, external }) => (
   `<li>${external ? extLink(href, esc(label), 'src-q') : `<a href="${attr(href)}">${esc(label)}</a>`}</li>`
 );
 
-const renderFact = (fact) => `<section class="fact" id="${fact.id}">
+// 가장 많이 빈 분야와 가장 적게 빈 분야를 같은 눈금의 막대로 견준다. 분야가 하나뿐이면 견줄 것이 없다.
+const renderFactBar = (f) => `<li class="fact-bar">
+<span class="fact-bar-name">${esc(f.name)}</span>
+<progress class="rate-progress" max="${f.total}" value="${f.blank}" aria-label="${attr(`${f.name}: ${f.total}개 중 ${f.blank}개 문서 없음`)}"></progress>
+<span class="rate-num">${f.rate}%(${f.blank}/${f.total})</span>
+${extLink(genrankCategoryUrl(f.key), GENRANK_VIEW, 'rate-src')}
+</li>`;
+const renderFactBars = ({ high, low }) => (
+  high && low && high.key !== low.key
+    ? `<ul class="fact-bars" aria-label="분야별 빈 문서 비율">${[high, low].map(renderFactBar).join('\n')}</ul>`
+    : ''
+);
+
+const renderParadoxLead = ({ topBlank }) => (
+  topBlank?.mentions >= 1
+    ? `<section class="paradox-block" aria-label="가장 많이 불린 빈 문서">
+${renderParadox(topBlank.mentions, 'paradox-lead')}
+<p class="paradox-note">가장 많이 불린 빈 문서: <a href="${nameHref(topBlank.slug)}">${esc(topBlank.label)}</a> · ${nameSourceLink(topBlank.slug)}</p>
+</section>`
+    : ''
+);
+
+const renderFact = (fact, bars = '') => `<section class="fact" id="${fact.id}">
 <p class="fact-kicker">${esc(fact.kicker)}</p>
 <h2 class="fact-headline">${esc(fact.headline)}</h2>
 <p class="fact-detail">${esc(fact.detail)}</p>
+${bars}
 <ul class="fact-evidence">${fact.evidence.map(evidenceItem).join('')}</ul>
 </section>`;
 
@@ -756,8 +815,9 @@ export function renderInsightsPage({ snapshot, now = new Date(), siteUrl = defau
 <p class="conclusion">AI는 부르는데 백과사전에는 없는 이름에서 찾은 사실이다. 숫자는 모두 저장된 ${esc(week)} 주 스냅샷에서 바로 센다.</p>
 <p class="hint"><a href="/insights/report.svg">한 장 요약(1080×1350 SVG)</a> · <a href="#share">이 리포트 알리기</a> · <a href="/">첫 화면</a></p>
 </article>
+${renderParadoxLead(insights)}
 <section class="fact-list" aria-label="발견 3가지">
-${facts.map(renderFact).join('\n')}
+${facts.map((f) => renderFact(f, f.id === 'fact-2' ? renderFactBars(insights) : '')).join('\n')}
 </section>
 ${fieldsBlock}
 ${topBlock}

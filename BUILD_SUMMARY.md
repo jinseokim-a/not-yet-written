@@ -157,3 +157,14 @@ P1 항목(빈 문서 그림 PNG 저장, Web Share, RSS, 잘못된 대조 알리�
 - `node scripts/check-copy.mjs`: 새로 걸린 것 0건. `dist/`의 14건은 7절에 적은 외부 인용 제목 그대로라 명령은 종료 코드 1을 낸다.
 - 배포: https://not-yet-written.pages.dev (배포본 https://061de499.not-yet-written.pages.dev). 프로덕션 스모크 17/17. 문서 단계에서는 export와 배포를 하지 않았다.
 - 캡처: `docs/screenshots/` 22장(새로 더한 12장 포함). `mobile-empty-field.png`만 로컬 서버 화면이고 나머지는 라이브다.
+
+## 11. 2027-01-01 7차 개선 (R7 — Claude Code claude-opus-5-6, effort high + 에이전트 마무리)
+
+- 바꾼 파일: `src/server/render.mjs`, `src/client/styles.css`, `src/client/app.js`, `src/core/copy.mjs`, `tests/design.test.mjs`(새 파일), `tests/insights.test.mjs`, `tests/index.js`, `README.md`, `BUILD_SUMMARY.md`, `docs/screenshots/`(24장, 2027-01-01 라이브 재촬영).
+- 새 화면 요소: 첫 화면·이름 페이지·`/insights` 맨 위의 **역설 대조표** `.paradox` — 왼쪽 `AI 답변 · 최근 4주 77번`(붉은 명조·눈금 `.tick` 77개, 100개 상한 뒤 `+`) ↔ 오른쪽 `한국어 위키백과 0줄`(빈 줄 1px 점선). `renderParadox`·`renderParadoxLead`(render.mjs), `hasParadox`·`paradoxLabel`·`paradoxQuote`(copy.mjs). 숫자는 모두 스냅샷의 `mentions_4w`·`sourceDomainCount`·`wiki.status`에서 계산한다.
+- 공유 동선: 시트 공유 줄 `.sheet-share` — `한 줄 공유 문장 복사`(`data-copy-quote`, `bindCopyQuote`)와 `빈칸 카드 내려받기 · 1080×1350 SVG`(`/card/{slug}.svg`). `initCopyQuote`가 `[data-copy-quote]` 버튼 전부에 붙는다.
+- `/insights`: 맨 위 역설 대조 리드, 발견 2 아래 격차 막대 두 개 `.fact-bars`(게임 이벤트 33/50 ↔ 한국 영화 0/50), 600px↑ 비율 줄 네 칸 정렬(`9em 1fr 11em 9.5em`).
+- 디자인 다듬기: 제목 `text-wrap: balance`, `.insight-card` 375px 화면 폭 전체·제목 아래 1px 괘선, 600px↑ 준비 세 단계 칸마다 위 괘선, `.week-strip` 링크 밑줄 절제, 비율 숫자 오른쪽 맞춤.
+- README: API 표(30~50줄)는 그대로 두고, 바로 뒤에 `## 화면 먼저 — 2027-01-01 라이브 캡처 4장` → 375×812·1440×900 글자 배치도 → 색·글꼴·크기·여백 표 → `styles.css` 발췌 → `흔한 AI 디자인을 피한 편집 원칙`을 다시 모았다. `## 빈 결과·느린 응답·API 오류` 표는 그 아래로 옮기고 2027-01-01 실측값으로 갱신했다. 줄 번호 참조 56곳을 새 파일에 맞췄다.
+- 테스트: `node --test tests/index.js` **211/211** 통과(기존 205 + `tests/design.test.mjs` 6). `bash scripts/check-secrets.sh` 통과. `node scripts/check-copy.mjs`: 새로 걸린 것 0건(`dist/` 14건은 기존 외부 인용 제목).
+- 배포: https://not-yet-written.pages.dev (배포본 https://12a3b82e.not-yet-written.pages.dev, 2027-01-01). 라이브 실측: 주 버튼 아래 끝 681px(375)·788px(768)·824px(1440), 8폭×5화면 40조합 가로 넘침 0, 콘솔·페이지 오류 0, 역설 대조표 눈금 77개.

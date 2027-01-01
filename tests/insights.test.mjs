@@ -120,7 +120,9 @@ test('리포트 페이지: 발견 3가지·분야 12줄·TOP 5·공유 문구·G
   assert.equal((html.match(/<h1\b/g) || []).length, 1);
   assert.ok(html.includes('이 데이터로만 알 수 있는 3가지'));
   for (const k of ['발견 1', '발견 2', '발견 3', 'id="fact-1"', 'id="fact-2"', 'id="fact-3"']) assert.ok(html.includes(k), k);
-  assert.equal((html.match(/<progress\b/g) || []).length, FIXTURE.categories.length);
+  assert.equal((html.match(/<progress\b/g) || []).length, FIXTURE.categories.length + 2, '분야 12줄 + 격차 막대 2개');
+  assert.equal((html.match(/<li class="fact-bar">/g) || []).length, 2);
+  assert.ok(html.includes('class="paradox paradox-lead"'));
   assert.ok((html.match(/GenRank\.com에서 보기/g) || []).length >= 15);
   assert.ok(html.includes('id="copy-quote"') && html.includes('data-quote="'));
   assert.ok(html.includes('id="share-quote"'));
@@ -238,7 +240,7 @@ test('스크립트·스타일: 인용 복사·이어 쓰기·상태 표식과 �
   assert.equal(/innerHTML|insertAdjacentHTML/.test(js), false);
   const css = read('styles.css');
   const base = css.slice(0, css.indexOf('\n@media (min-width: 600px) {'));
-  for (const rule of ['.week-strip {', '.insight-card {', '.insight-card h2 {', '.share-quote {', '.fact {', '.fact-headline {', '.rate-row {', '.rate-progress {', '.page-insights .wrap {', '.page-home .insight-card']) {
+  for (const rule of ['.week-strip {', '.insight-card {', '.insight-card h2 {', '.share-quote {', '.fact {', '.fact-headline {', '.rate-row, .fact-bar {', '.rate-progress {', '.page-insights .wrap {', '.page-home .insight-card', '.paradox {', '.tick {', '.sheet-share {']) {
     assert.ok(base.includes(rule), rule);
   }
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, '중괄호 짝');

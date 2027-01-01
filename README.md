@@ -16,7 +16,7 @@ AI 답변에는 나오는데 한국어 위키백과에는 문서가 없는 이�
 Node.js 22 이상만 있으면 된다. 외부 패키지 설치가 없다(`npm install` 불필요).
 
 ```bash
-npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (205개)
+npm test                 # 단위·계약·배치·렌더·HTTP 테스트 (211개)
 npm run dev              # http://localhost:8787 로 연다 (키 없이 예시 데이터로 동작)
 npm run refresh          # 평일에 GENRANK_API_KEY로 실제 GenRank.com API 갱신 (일요일은 호출 0회)
 npm run export           # 저장된 스냅샷으로 정적 배포본 dist/ 생성
@@ -52,44 +52,24 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 
 ## 이 데이터로만 밝혀진 3가지 사실
 
-2026-12-27 주 스냅샷에서 바로 센 값이다. `/insights` 페이지, 첫 화면의 발견 카드, 한 장 요약 SVG(`/insights/report.svg`)가 모두 같은 `computeInsights()`를 쓴다. [3가지 발견과 근거 전체](https://not-yet-written.pages.dev/insights) · [한 장 요약 1080×1350 SVG](https://not-yet-written.pages.dev/insights/report.svg)
+2026-12-27 주 스냅샷에서 바로 센 값이다. `/insights` 페이지, 첫 화면의 역설 대조표·발견 카드, 한 장 요약 SVG(`/insights/report.svg`)가 모두 같은 `computeInsights()`를 쓴다. [3가지 발견과 근거 전체](https://not-yet-written.pages.dev/insights) · [한 장 요약 1080×1350 SVG](https://not-yet-written.pages.dev/insights/report.svg)
 
-1. **AI가 가장 자주 부르는 이름 20개 중 3개가 한국어 위키백과에 없다.** 1위 스팟 잇! — 최근 4주 AI 답변 77번 · 인용 도메인 22곳 · 한국어 위키백과 문서 0개. 상위 100개로 넓히면 9개다.
+1. **AI가 가장 자주 부르는 이름 20개 중 3개가 한국어 위키백과에 없다.** 1위 스팟 잇! — 최근 4주 AI 답변 77번 · 인용 도메인 22곳 · 한국어 위키백과 문서 0줄. 상위 100개로 넓히면 9개다.
 2. **게임 이벤트는 50개 중 33개가 비었는데, 한국 영화는 50개 중 빈 문서가 하나도 없다.** 분야별 빈 문서 비율 — 게임 이벤트 66%(33/50) vs 한국 영화 0%(0/50). 격차 66%p.
 3. **문서 없는 이름 148개는 AI 답변에 1147번 불렸고, 288개 도메인에서 인용됐다.** 인용 페이지 927개를 모았지만 한국어 위키백과 문서는 0개다. 도메인 2곳 이상 69개 · 5곳 이상 49개.
 
-한 줄 인용(첫 화면과 /insights의 `한 줄 인용 복사` 버튼이 복사하는 문장): "AI가 가장 자주 부르는 이름 20개 중 3개는 한국어 위키백과에 없다. 1위 스팟 잇! — AI 답변 77번 · 인용 도메인 22곳 · 문서 0개. 출처: GenRank.com · 2026-12-27 주 측정"
+한 줄 인용(첫 화면과 `/insights`의 `한 줄 인용 복사` 버튼이 복사하는 문장): "AI가 가장 자주 부르는 이름 20개 중 3개는 한국어 위키백과에 없다. 1위 스팟 잇! — AI 답변 77번 · 인용 도메인 22곳 · 문서 0개. 출처: GenRank.com · 2026-12-27 주 측정"
 
-## 빈 결과·느린 응답·API 오류 — 화면 상태와 실측 기록
+## 화면 먼저 — 2027-01-01 라이브 캡처 4장
 
-2026-12-31 Playwright Chromium 375×812에서 확인했다. 느린 응답·오류·문서 생김은 라이브 페이지를 열고 브라우저가 받을 응답만 붙잡거나 끊거나 바꿔서 재현했다.
+배포 주소 https://not-yet-written.pages.dev 를 Playwright Chromium(Noto CJK 글꼴, 2배 해상도)으로 찍은 2027-01-01 라이브 캡처다(2026-12-27 주 측정). 24장이 `docs/screenshots/`에 있다.
 
-| 상황 | 화면에 나오는 것 | 확인한 값(`data-state`) | 코드 | 캡처 |
-|---|---|---|---|---|
-| 느린 응답 | 1.2초가 넘으면 "위키백과 응답이 늦다. 12-28 10:02에는 문서가 없었다." 응답이 오면 "지금도 문서가 없다 · 11:10 확인" | `pending` → `slow`(화면을 연 지 1,611ms에 읽은 값) → `ok` | `src/client/app.js:291` | [느린 응답](docs/screenshots/mobile-recheck-slow.png) |
-| API 오류 | "위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다."와 `다시 확인` 버튼 | `error` | `src/client/app.js:370` | [API 오류](docs/screenshots/mobile-recheck-error.png) |
-| 그사이 문서 생김 | "그사이 스팟 잇! 문서가 생겼다". 뼈대 복사·편집 동작을 감춘다 | `filled` · `#prep-actions`, `#copy-bar`, `.skeleton-view`는 `hidden` | `src/client/app.js:355` (`hidePrepActions`) | [문서 생김](docs/screenshots/mobile-recheck-filled.png) |
-| 빈 결과(찾기) | "찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다." | `empty` | `src/client/app.js:447` (`showMessage`) | [찾기 결과 없음](docs/screenshots/mobile-search-empty.png) |
-| 찾기 색인 실패 | "찾기 목록을 받지 못했다. 분야 칩을 눌러 본다." | `error` | `src/client/app.js:403` (`loadIndex`) | [색인 실패](docs/screenshots/mobile-search-failed.png) |
-| 빈 결과(분야) | "이 분야에서 확인한 이름은 모두 문서가 있거나 확인이 더 필요하다."와 빈 문서가 있는 다른 분야 링크 | `empty` · 첫 화면은 `.sheet`, 분야 페이지는 `.conclusion`에 붙는다 | `src/server/render.mjs:524`(첫 화면) · `src/server/render.mjs:573`(`renderFieldEmpty`) | [빈 분야(첫 화면)](docs/screenshots/mobile-empty-field.png) |
+| 데스크톱 1440×900 첫 화면 | 휴대폰 375×812 첫 화면 |
+|---|---|
+| ![데스크톱 1440×900 첫 화면](docs/screenshots/desktop-home.png) | ![휴대폰 375×812 첫 화면](docs/screenshots/mobile-home.png) |
+| ![데스크톱 1440×900 이 데이터로만 알 수 있는 3가지](docs/screenshots/desktop-insights.png) | ![휴대폰 375×812 문서 준비지 스팟 잇!](docs/screenshots/mobile-name.png) |
 
-```js
-// src/client/app.js 291~295줄
-    recheckTimer = setTimeout(function () {
-      recheck.textContent = '위키백과 응답이 늦다. ' + lastWhen + '에는 문서가 없었다.';
-      recheck.className = 'recheck state-caution';
-      recheck.setAttribute('data-state', 'slow');
-    }, 1200);
-```
-
-- 검증 로그 `../qa/r6_live/states-report.json`: `slow.elapsedMs` 1611 · `slow.after.state` `slow` · `slow.afterResolve.state` `ok` · `error.retry` true · `filled.prepActionsHidden` true · `search.emptyState` `empty` · `search_error.state` `error`
-- 빈 분야는 후보가 없는 스냅샷을 로컬 서버로 띄워 확인했다(`../qa/r6_local/states-report.json`의 `empty_field.state` `empty`). 나머지 캡처는 `https://not-yet-written.pages.dev`에서 찍었다.
-
-## 화면 — 휴대폰 375px · 태블릿 768px · 데스크톱 1440px
-
-| 휴대폰 375px | 태블릿 768px | 데스크톱 1440px |
-|---|---|---|
-| ![휴대폰 375px 첫 화면](docs/screenshots/mobile-home.png) | ![태블릿 768px 첫 화면](docs/screenshots/tablet-home.png) | ![데스크톱 1440px 첫 화면](docs/screenshots/desktop-home.png) |
+왼쪽 위가 데스크톱 홈, 왼쪽 아래가 `/insights`(이 데이터로만 알 수 있는 3가지), 오른쪽 위가 휴대폰 홈, 오른쪽 아래가 문서 준비지 `/n/스팟-잇`이다. 첫 화면에는 **AI 답변 77번(붉은 눈금 77개) ↔ 한국어 위키백과 0줄(빈 줄)** 을 나란히 세운 역설 대조표 `.paradox`가 이름 위에 있고, 이름·`이 문서 준비하기` 아래에 `한 줄 공유 문장 복사`와 `빈칸 카드 내려받기 · 1080×1350 SVG`가 있다.
 
 ### 휴대폰 375×812 첫 화면 — 위에서 아래로 글자 배치
 
@@ -97,51 +77,86 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 +--------------------------------------------+  상단 막대 52px, 스크롤해도 고정
 | 아직 없는 문서               [준비 중 N]   |  16/24 굵게 · 버튼은 준비한 이름이 있을 때만
 +--------------------------------------------+  책상 #E6ECE8 · 좌우 20px
-| AI는 부르는데                              |  고딕 700 23/30 #17211C
+| AI는 부르는데                              |  고딕 700 23/30 #17211C · y 67~127
 | 백과사전에는 없는 이름                     |
-| 2026-12-27 주 측정 · 매주 월요일 새 측정   |  측정 주 줄 14/22 · 날짜만 굵게
+| 2026-12-27 주 측정 · 매주 월요일 새 측정   |  측정 주 줄 14/22 · 날짜만 굵게 · y 145~189
 | 주 갱신 · 이번 주 새로 뜬 빈칸 34개 ·      |  화면에서는 두 줄 · 34개, RSS 구독,
 | RSS 구독 · 3가지 발견                      |  3가지 발견은 링크 · 아래 끝 y 189
-| 이름·질문 찾기                             |  라벨 13/19 #4C5A53
+| 이름·질문 찾기                             |  라벨 13/19 #4C5A53 · y 199~266
 | [이름이나 질문을 넣어 보기 (예: ] [찾기]   |  입력칸·버튼 높이 44px #FCFDFB
-| [보드게임 및 퍼즐] [산 및 등산로] [한국 >  |  칩 42px · 옆으로 민다
+| [보드게임 및 퍼즐] [산 및 등산로] [한국 >  |  칩 42px · 옆으로 민다 · y 278~328
 +============================================+  원고면 #FCFDFB · 위 2px 먹선 · y 338
-| AI 답변 77번 × 인용 도메인 22곳 ×          |  세 값 13/20 · 화면에서는 한 줄
+| AI 답변 77번 × 인용 도메인 22곳 ×          |  세 값 13/20 · y 354~374 · 화면에서는 한 줄
 | 위키백과 문서 없음                         |  '문서 없음'에만 점선 밑줄
-| 스팟 잇!|                                  |  명조 600 44/50 #B0281F · 깜박이는 커서
-| 스팟 잇!는 최근 4주 AI 답변에 77번 나왔다. |  결론 17.5/27 #17211C
++--------------------------------------------+  역설 대조표 위 1px 괘선 · y 380~495
+| AI 답변 · 최근 4주   |  한국어 위키백과    |  라벨 12.5/18 #4C5A53 · 가운데 1px 괘선
+| 77번                |  0줄               |  숫자 명조 600 36/40 (77 붉은 #B0281F, 0 먹색) · 단위 15px
+| ▮▮▮▮ 77개 눈금 …    |  ─ ─ ─ ─ 빈 줄 ─ ─  |  눈금 3×10px 2px 간격(한 번에 하나) ↔ 빈 줄 1px 점선
++--------------------------------------------+  아래 1px 괘선
+| 스팟 잇!|                                  |  명조 600 44/50 #B0281F · 깜박이는 커서 · y 505~555
+| 스팟 잇!는 최근 4주 AI 답변에 77번 나왔다. |  결론 17.5/27 #17211C · y 563~617
 | 한국어 위키백과에는 아직 문서가 없다.      |
-| [           이 문서 준비하기           ]   |  주 버튼 52px · 먹 바탕 · y 502~554
-| 다른 이름 보기                             |  보조 링크 44px #1F4E79
-| 1 빈칸 확인  12-28 10:02 대조, 문서 없음   |  번호 상자 22px · 제목 15/22
+| [           이 문서 준비하기           ]   |  주 버튼 52px · 먹 바탕 · y 629~681
+| 다른 이름 보기                             |  보조 링크 44px #1F4E79 · y 689~733
+| 한 줄 공유 문장 복사                       |  공유 줄 14.5/22 · data-quote 문장 · y 735~779
+| 빈칸 카드 내려받기 · 1080×1350 SVG         |  /card/스팟-잇.svg · y 779~823
+| 1 빈칸 확인  12-28 10:02 대조, 문서 없음   |  번호 상자 22px · 제목 15/22 · y 833~
 | 2 출처 읽고 고르기                         |  단계 사이 괘선 1px #B9C4BD
 |   인용 페이지 30개 중 읽은 것만 체크       |  설명 13.5/21 #4C5A53
 | 3 뼈대 복사·편집 창                        |
 |   문단 제목 4개가 든 뼈대를 붙여 넣기      |
-| 최근 4주 AI 답변이 77번 불렀고, …          |  해석 15.5/25 · y 786
+| 최근 4주 AI 답변이 77번 불렀고, …          |  해석 15.5/25 · y 1003~
 + - - - - - - 812px, 첫 화면 끝 - - - - - - +
 | 그런데 한국어 위키백과 문서는 0개다. …     |  이 문장만 굵게
 | 최근 4주 AI 답변     77번                  |  장부: 화면에서는 항목이 위(13/19),
-| 이 답변이 인용한 곳  22개 도메인 …         |  값이 아래(15.5/23), 행마다 괘선 1px
+| 이 답변이 인용한 곳  22개 도메인 …         |  값이 아래(15.5/23), 행마다 괘선 1px · y 1142~1540
 | 이 이름이 나온 질문  3개                   |
 | 한국어 위키백과      문서 없음 · 대조 시각 |
 | 측정 주              2026-12-27 주 측정    |
 | GenRank.com 원문     이름·분야·질문 링크   |  링크 15px #1F4E79
-+--------------------------------------------+  원고면 끝, 다시 책상 바탕
-| 이 데이터로만 밝혀진 3가지                 |  발견 카드 y 1454 · 위 2px 먹선
-| AI가 가장 자주 부르는 이름 20개 중 3개가 … |  제목 20/29 · 나머지 두 발견은 링크
++--------------------------------------------+  원고면 끝, 다시 책상 바탕 · y 1652
+| 이 데이터로만 밝혀진 3가지                 |  발견 카드 y 1674 · 위 2px 먹선 · 화면 폭 전체
+| AI가 가장 자주 부르는 이름 20개 중 3개가 … |  제목 20/29 + 아래 1px 괘선
 | "… 문서 0개. 출처: GenRank.com …"          |  인용문 15.5/25 · 한 줄 인용 복사
 +--------------------------------------------+
-| AI 답변에는 나오는데 위키백과에는 없는 …   |  소개 15/24 · 휴대폰에서는 여기로 내린다
+| AI 답변에는 나오는데 위키백과에는 없는 …   |  소개 15/24 · 휴대폰에서는 여기로 내린다 (y 2249)
 | 이번 주 소식 > 출처 > 질문 > 대조 결과 >   |  옆판이 한 단으로 이어진다
 | 다시 오면 달라지는 것                      |
 +--------------------------------------------+
 ```
 
-숫자 `23/30`은 글자 크기/줄 높이(px)이고, y는 Chromium 375×812에서 잰 위치다. 768×1024 태블릿에서는 소개가 원고면 위로 돌아오고 준비 세 단계가 가로 세 칸, 장부가 항목·값 좌우 2열, 옆판이 2단이 된다. 1440×900 데스크톱에서는 원고면(1fr)+옆판(320px, 1120px부터 360px), 이름 페이지는 560px+512px의 2단이다. 세 폭 모두 가로 넘침은 0px이다.
-측정 주 줄은 `2026-12-27 주 측정 · 매주 월요일 새 측정 주 갱신 · 이번 주 새로 뜬 빈칸 34개 · RSS 구독 · 3가지 발견`이고, 원고면 아래로 `이 데이터로만 밝혀진 3가지` 카드가 이어진다. 첫 화면 주 버튼의 아래 끝은 375px에서 554px, 768px에서 640px, 1440px에서 668px이라 세 폭 모두 스크롤 없이 누를 수 있다.
+### 데스크톱 1440×900 첫 화면 — 왼쪽 원고면 704px, 오른쪽 옆판 360px
 
-`/insights`의 375px 배치: 발견 3개(번호 줄 붉은 13/19 · 제목 22/31 · 설명 16/26) → 분야 12줄(진행 막대 `<progress>`, `src/client/styles.css` 476~484줄) → TOP 5 표 → 이번 주 변화 → 공유 인용문. 가로 넘침은 0px이다.
+```text
++------------------------------------------------------------------------------------------------------------+
+| 아직 없는 문서                                                                                             |  상단 막대 52px · 좌우 48px · 최대 1216px
++------------------------------------------------------------------------------------------------------------+
+|        +--------------------------------------------------------+   +-----------------------------------+   |
+|        | AI는 부르는데                                           |   | 이 발견을 뒷받침하는 출처          |   |  왼쪽 x 160 · 원고면 704px, 간격 56, 옆판 360px
+|        | 백과사전에는 없는 이름                                  |   | a-ha.io 3 · boardlife.co.kr 2 …   |   |  소개 제목 36/46 · 결론 21/33
+|        | AI 답변에는 나오는데 위키백과에는 없는 이름을 찾아…     |   |                                   |   |
+|        | 2026-12-27 주 측정 · 출처: GenRank.com                 |   | 이 이름이 나온 질문               |   |
+|        | 2026-12-27 주 측정 · 매주 월요일 새 측정 주 갱신 · …   |   | 질문 문장 · GenRank.com 질문 원문  |   |
+|        | 이름·질문 찾기 [________________________] [찾기]        |   |                                   |   |
+|        | [보드게임 및 퍼즐] [산 및 등산로] [한국 영화] [12개 모두]|   | 이번 주 대조 결과                  |   |
+|        +========================================================+   | 분야 12 · 이름 580 · 문서 없음 148  |   |
+|        | AI 답변 77번 × 인용 도메인 22곳 × 위키백과 문서 없음    |   |                                   |   |
+|        | AI 답변 · 최근 4주  │  한국어 위키백과                |   | 다시 오면 달라지는 것              |   |
+|        | 77번  ▮▮▮ 눈금 77개 │  0줄  ───────────────             |   |                                   |   |
+|        | 스팟 잇!  (명조 600 64/72 #B0281F)                      |   |   (960px↑ 옆판은 스크롤 따라옴)     |   |
+|        | 스팟 잇!는 최근 4주 AI 답변에 77번 나왔다. …            |   |                                   |   |
+|        | [이 문서 준비하기 280×52]  다른 이름 보기              |   |                                   |   |
+|        | 한 줄 공유 문장 복사 · 빈칸 카드 내려받기 · 1080×1350   |   |                                   |   |
+|        | 1 빈칸 확인      2 출처 읽고 고르기    3 뼈대 복사·편집 |   |                                   |   |
+|        | 근거 장부(항목 8.4em | 값) · 대조 문단                  |   |                                   |   |
+|        +========================================================+   +-----------------------------------+   |
++------------------------------------------------------------------------------------------------------------+
+```
+
+숫자 `23/30`은 글자 크기/줄 높이(px)이고, y는 Chromium 375×812에서 잰 위치다(2027-01-01 라이브 실측). 768×1024 태블릿에서는 소개가 원고면 위로 돌아오고 준비 세 단계가 가로 세 칸, 장부가 항목·값 좌우 2열, 옆판이 2단이 된다. 1440×900 데스크톱에서는 원고면(1fr)+옆판(320px, 1120px부터 360px), 이름 페이지는 560px+512px의 2단이다. 세 폭 모두 가로 넘침은 0px이다.
+측정 주 줄은 `2026-12-27 주 측정 · 매주 월요일 새 측정 주 갱신 · 이번 주 새로 뜬 빈칸 34개 · RSS 구독 · 3가지 발견`이고, 원고면 아래로 `이 데이터로만 밝혀진 3가지` 카드가 이어진다. 첫 화면 주 버튼의 아래 끝은 375px에서 681px(812 안), 768px에서 788px(1024 안), 1440px에서 824px(900 안)이라 세 폭 모두 스크롤 없이 누를 수 있다. 375×812에서는 공유 줄 y 735~779의 `한 줄 공유 문장 복사`까지 첫 화면에 들어온다.
+
+`/insights`의 375px 배치: 맨 위 역설 대조 리드(`.paradox-lead`, AI 답변 77번 ↔ 한국어 위키백과 0줄) → 발견 3개(번호 줄 붉은 13/19 · 제목 22/31 · 설명 16/26, 발견 2 아래 격차 막대 두 개 `.fact-bars` 게임 이벤트 33/50 ↔ 한국 영화 0/50) → 분야 12줄(진행 막대 `<progress>`, `src/client/styles.css` 520~528줄) → TOP 5 표 → 이번 주 변화 → 공유 인용문. 가로 넘침은 0px이다.
 
 ### 이 서비스를 위해 정한 색·글꼴·크기·여백
 
@@ -149,20 +164,21 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 |---|---|---|
 | 바탕 | 책상 `#E6ECE8` · 원고면 `#FCFDFB` · 알림 `#F6EFDC` | 화면 바탕 · 종이 한 장, 입력칸, 칩 · 배너 |
 | 글자 | 먹 `#17211C` · 보조 `#4C5A53` · 링크 `#1F4E79` | 본문과 주 버튼 바탕 · 라벨, 설명 · 링크 |
-| 뜻이 있는 색 | 교정 붉은색 `#B0281F` · 채워짐 `#17633F` · 주의 `#7A4B00` | 원고면 맨 위 큰 이름, `/insights`의 발견 번호와 비율 막대 · 문서가 생김, 복사 완료 · 출처 부족, 확인 실패 |
-| 선 | 먹선 2px `#17211C` · 괘선 1px `#B9C4BD` · 조절선 1px `#6F7E76` | 원고면 위 · 장부, 단계, 목록 · 입력칸, 칩, 버튼 테두리 |
-| 글꼴 | 이름 `Noto Serif KR` → `Noto Serif CJK KR` → `Nanum Myeongjo` → `AppleMyungjo` / 본문 `Pretendard` → `Apple SD Gothic Neo` → `Noto Sans CJK KR` / 뼈대·코드 `ui-monospace` | 기기에 있는 글꼴만 쓴다. 외부 글꼴 요청 0회. 횟수는 `tabular-nums`로 자릿수 폭을 맞춘다 |
+| 뜻이 있는 색 | 교정 붉은색 `#B0281F` · 채워짐 `#17633F` · 주의 `#7A4B00` | 원고면 맨 위 큰 이름, 역설 대조표의 77과 눈금, `/insights`의 발견 번호와 비율 막대 · 문서가 생김, 복사 완료 · 출처 부족, 확인 실패 |
+| 선 | 먹선 2px `#17211C` · 괘선 1px `#B9C4BD` · 조절선 1px `#6F7E76` | 원고면 위 · 역설 대조표, 장부, 단계, 목록 · 입력칸, 칩, 버튼 테두리 |
+| 글꼴 | 이름·대조표 숫자 `Noto Serif KR` → `Noto Serif CJK KR` → `Nanum Myeongjo` → `AppleMyungjo` / 본문 `Pretendard` → `Apple SD Gothic Neo` → `Noto Sans CJK KR` / 뼈대·코드 `ui-monospace` | 기기에 있는 글꼴만 쓴다. 외부 글꼴 요청 0회. 횟수는 `tabular-nums`로 자릿수 폭을 맞춘다 |
 | 이름 크기 | 44/50 → 56/64(600px부터) → 64/72(960px부터) | 13자 이상인 긴 이름은 30/37 → 40/49 → 46/55 |
-| 다른 글자 크기 | 소개 제목 23/30 → 31/40 → 36/46 · 결론 17.5/27 → 19.5/31 → 21/33 · 세 값 13/20 → 15/23 | 본문 16/26 · 장부 항목 13/19, 값 15.5/23 · 단계 제목 15/22, 설명 13.5/21 |
+| 역설 대조표 | 라벨 12.5/18 → 14/20 · 숫자 명조 600 36/40 → 44/48 → 52/56 · 단위 15/20 · 눈금 3×10px → 4×12px · 칸 간격 14 → 24px | AI 답변 77번(붉은 #B0281F) ↔ 한국어 위키백과 0줄(먹 #17211C) · 눈금은 한 번에 하나, 100개에서 멈추고 `+` · 오른쪽은 빈 줄 1px 점선 |
+| 다른 글자 크기 | 소개 제목 23/30 → 31/40 → 36/46 · 결론 17.5/27 → 19.5/31 → 21/33 · 세 값 13/20 → 15/23 · 공유 줄 14.5/22 → 15/24 | 본문 16/26 · 장부 항목 13/19, 값 15.5/23 · 단계 제목 15/22, 설명 13.5/21 |
 | 여백 | 화면 좌우 20 → 32 → 48px · 원고면 안쪽(위/좌우) 14/20 → 26/32 → 28/32px | 본문 최대 폭 1120px, 960px부터 1216px |
-| 세로 간격(375px) | 세 값–이름 4 · 이름–결론 8 · 결론–버튼 12 · 버튼–단계 10 · 단계–해석 16 · 해석–장부 14px | 가까운 뜻끼리 좁게, 묶음 사이는 넓게 |
-| 누르는 높이 | 주 버튼 52px(휴대폰은 가로 전체, 600px부터 최소 260px, 960px부터 280px) · 입력칸과 버튼 44px · 칩 42px · 작은 링크 36px | 모서리는 모두 3px |
+| 세로 간격(375px) | 세 값–대조표 6 · 대조표–이름 10 · 이름–결론 8 · 결론–버튼 12 · 버튼–공유 줄 2 · 공유 줄–단계 10 · 단계–해석 16 · 해석–장부 14px | 가까운 뜻끼리 좁게, 묶음 사이는 넓게 |
+| 누르는 높이 | 주 버튼 52px(휴대폰은 가로 전체, 600px부터 최소 260px, 960px부터 280px) · 입력칸과 버튼 44px · 공유 줄 링크 44px · 칩 42px · 작은 링크 36px | 모서리는 모두 3px |
 | 글자 명암비 | 원고면 위에서 먹 16.2:1 · 보조 7.1:1 · 이름 6.5:1 · 링크 8.5:1 | 글자는 WCAG AA 4.5:1 이상. 조절선 색(4.2:1)은 테두리와 곱셈 기호에만 쓴다 |
 | 쓰지 않은 것 | 그라데이션, 그림자, 유리 효과, 그림문자, 한쪽 색 띠, 카드 격자, 크게 둥근 모서리, 인라인 스타일 | 문자열로 찾을 수 있는 것은 `scripts/check-copy.mjs`가 검사한다 |
 
 ### 스타일 파일에서 그대로 옮긴 규칙
 
-[`src/client/styles.css`](src/client/styles.css)의 6~22줄(토큰), 124줄(찾기), 164~168줄(원고면), 180~184줄(이름)이다.
+[`src/client/styles.css`](src/client/styles.css)의 6~22줄(토큰), 173~177줄(세 값), 183~203줄(역설 대조표), 205~210줄(이름), 283~288줄(공유 줄)이다.
 
 ```css
 :root {
@@ -182,44 +198,105 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
 }
-.find { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; min-width: 0; }
-.sheet {
-  min-width: 0; margin: 0 -20px; padding: 14px 20px 20px;
-  background: var(--sheet);
-  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule);
+.paradox {
+  display: grid; grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr); column-gap: 14px;
+  min-width: 0; margin: 6px 0 10px; padding: 8px 0 9px; overflow-wrap: anywhere;
+  border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
 }
+.paradox-rule { background: var(--rule); }
+.paradox-k { font-size: 12.5px; line-height: 18px; letter-spacing: -0.01em; color: var(--ink-soft); }
+.paradox-n {
+  display: flex; align-items: baseline; gap: 3px; min-width: 0;
+  font-family: var(--serif); font-size: 36px; line-height: 40px; letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums; color: var(--absent);
+}
+.paradox-n-zero { color: var(--ink); }
+.paradox .tally { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; margin-top: 4px; }
+.tick { flex: none; width: 3px; height: 10px; background: var(--absent); }
+.paradox .tally-blank { height: 12px; margin-top: 4px; border-bottom: 1px dashed var(--rule); }
 .name {
   font-family: var(--serif); font-weight: 600;
   font-size: 44px; line-height: 50px; letter-spacing: -0.035em;
   color: var(--absent); margin: 0 0 8px;
 }
+.sheet-share {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; min-width: 0; margin: 2px 0 0;
+  font-size: 14.5px; line-height: 22px; overflow-wrap: anywhere;
+}
+.sheet-share a, .sheet-share button { display: inline-flex; align-items: center; min-width: 0; min-height: 44px; }
 ```
 
-세 값 `.blank-axis`는 171줄, 준비 단계 `.flow-step`은 198줄, 장부 `.ledger-row`는 224줄에 있다.
-`@media (min-width: 600px)`은 499줄에서 시작해 좌우 여백 32px, 이름 56px, 칩 줄바꿈, 가로 세 칸 단계, 좌우 장부, 2단 옆판으로 바꾼다. `@media (min-width: 960px)`은 568줄에서 시작해 원고면과 따라오는 옆판의 2단, 이름 64px, 최대 폭 1216px로 바꾼다.
+세 값 `.blank-axis`는 173줄, 준비 단계 `.flow-step`은 223줄, 장부 `.ledger-row`는 249줄에 있다.
+`@media (min-width: 600px)`은 543줄에서 시작해 좌우 여백 32px, 이름 56px, 역설 대조표 숫자 44px, 칩 줄바꿈, 가로 세 칸 단계, 좌우 장부, 2단 옆판으로 바꾼다. `@media (min-width: 960px)`은 622줄에서 시작해 원고면과 따라오는 옆판의 2단, 이름 64px, 대조표 숫자 52px, 최대 폭 1216px로 바꾼다.
 
-6차에서 더한 측정 주 줄(439줄), 발견 카드(443~446줄), 인용문(454~457줄)의 규칙이다.
+6차에서 더한 측정 주 줄(472줄), 발견 카드(476~479줄), 제목 아래 괘선(481~484줄), 인용문(490~493줄), `/insights` 격차 막대(508~509줄)·비율 줄(520~528줄)의 규칙이다.
 
 ```css
 .week-strip { font-size: 14px; line-height: 22px; color: var(--ink-soft); margin: 10px 0 10px; }
 .insight-card {
-  margin: 22px 0 0; padding: 16px 20px;
+  min-width: 0; margin: 22px -20px 0; padding: 16px 20px 18px;
   background: var(--sheet); border-top: 2px solid var(--ink); border-bottom: 1px solid var(--rule);
+}
+.insight-card h2 {
+  font-size: 20px; line-height: 29px; letter-spacing: -0.02em; margin: 0 0 8px;
+  padding-bottom: 8px; border-bottom: 1px solid var(--rule);
 }
 .share-quote {
   font-size: 15.5px; line-height: 25px; margin: 8px 0; padding: 10px 0;
   border-top: 1px solid var(--ink); border-bottom: 1px solid var(--rule);
 }
+.fact-bars { min-width: 0; margin: 0 0 14px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.rate-row, .fact-bar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center;
+  padding: 9px 0; border-bottom: 1px solid var(--rule);
+}
+.rate-progress { width: 100%; height: 12px; accent-color: var(--absent); }
 ```
+
+### 흔한 AI 디자인을 피한 편집 원칙
+
+1. **면과 괘선만 쓴다.** 상자를 둥글게 접거나 색을 채워 카드를 나누는 대신, 책상(`#E6ECE8`) 위에 원고면(`#FCFDFB`) 한 장을 놓고 굵은 먹선(2px)과 얇은 괘선(1px)으로 묶음을 가른다. 그라데이션·그림자·유리 효과·빛나는 테두리는 CSS 어디에도 없다(`scripts/check-copy.mjs`가 검사).
+2. **색은 뜻이 있을 때만 더한다.** 기본은 먹(`#17211C`)과 보조(`#4C5A53`) 두 가지이고, 붉은색(`#B0281F`)은 교정 표시처럼 "문서 없음"과 AI 답변 횟수(역설 대조표의 77·눈금·`/insights` 비율 막대)에만, 초록(`#17633F`)은 문서가 생겼을 때와 복사 완료에만 쓴다. 보라·파랑 그라데이션, 형광 강조색은 없다.
+3. **그림문자·아이콘을 쓰지 않는다.** 번호는 22px 테두리 상자에 숫자(`1`·`2`·`3`)만 넣고, 아이콘 대신 말로 쓴다(이모지 0개).
+4. **한글에 맞춘 활판 위계.** 제목은 고딕 700(23/30 → 31/40 → 36/46), 이름과 대조표 숫자는 명조 600, 본문은 16/26, 라벨은 13/19. `word-break: keep-all`로 낱말 가운데서 끊지 않고, 숫자는 `tabular-nums`로 자릿수를 맞추며, 제목은 `text-wrap: balance`로 마지막 줄에 한 글자만 남지 않게 한다.
+5. **역설을 한 장면으로 그린다.** 첫 화면의 `.paradox`는 AI 답변 한 번에 눈금 하나(붉은 3×10px 막대)를 그어 77개를 쌓고, 위키백과 쪽은 빈 줄(1px 점선)로 둔다. 숫자만 적은 표가 아니라 "77번 말했는데 0줄"이 보이는 그림이다. 눈금은 100개에서 멈추고 `+`를 붙인다.
+6. **한쪽 색 띠·같은 카드 격자를 쓰지 않는다.** 목록은 왼쪽 색 띠가 아니라 위 괘선과 아래 1px 선으로만 나뉘고, 카드 격자 대신 원고면·장부·옆판의 세 면으로 나눈다. 모서리 반경은 버튼·입력칸 3px이 최대다.
+7. **누르는 것은 넉넉하게.** 주 버튼 52px, 입력칸·공유 줄 링크 44px, 칩 42px. 375px에서 주 버튼 아래 끝이 681px이라 스크롤 전에 누른다.
 
 ### 스타일 경로와 다른 캡처
 
 반응형 스타일: [`src/client/styles.css`](src/client/styles.css) — 기본(모바일 375px) · `@media (min-width: 600px)` 태블릿 · `@media (min-width: 960px)` 데스크톱
-핵심 선택자: `.sheet` 원고면(화면 폭 전체 → 안쪽 여백 32px → 옆판과 2단) · `.flow` 준비 세 단계(세로 3줄 → 가로 3칸) · `.ledger-row` 장부(위아래 → 좌우) · `.evidence-side` 옆판(1단 → 2단 → 따라오는 옆 칸)
+핵심 선택자: `.sheet` 원고면(화면 폭 전체 → 안쪽 여백 32px → 옆판과 2단) · `.paradox` 역설 대조표(2칸 + 가운데 1px 괘선) · `.flow` 준비 세 단계(세로 3줄 → 가로 3칸) · `.ledger-row` 장부(위아래 → 좌우) · `.evidence-side` 옆판(1단 → 2단 → 따라오는 옆 칸)
 
-기본 화면 캡처 가운데 다른 7장(기본은 모두 10장, 6차에서 더한 12장은 [화면](#화면) 절): `docs/screenshots/` — `mobile-field.png` · `mobile-name.png` · `mobile-question.png` · `tablet-name.png` · `desktop-field.png` · `desktop-name.png` · `desktop-question.png`
+2027-01-01 라이브 캡처 24장이 `docs/screenshots/`에 있다: 위 4장(`desktop-home.png`·`mobile-home.png`·`desktop-insights.png`·`mobile-name.png`)에 더해 `tablet-home.png`·`tablet-name.png`·`tablet-insights.png`·`mobile-field.png`·`desktop-field.png`·`mobile-question.png`·`desktop-question.png`·`desktop-name.png`·`mobile-insights.png`·`report-3-facts.png`(한 장 요약 1080×1350)·`mobile-share-copy.png`·`mobile-search-hits.png`·`mobile-search-empty.png`·`mobile-search-failed.png`·`mobile-recheck-slow.png`·`mobile-recheck-error.png`·`mobile-recheck-filled.png`·`mobile-resume-prep.png`·`mobile-empty-field.png`(로컬 빈 결과)·`mobile-insights-share.png`.
 
 횟수 목록에서 끝나지 않게 이번에 더한 것: 이름마다 한 장씩 나오는 [빈칸 카드, 매주 새 빈칸을 보내는 피드, 직접 넣어 찾는 상자](#빈칸-카드주간-피드찾기--5차-새-기능).
+
+## 빈 결과·느린 응답·API 오류 — 화면 상태와 실측 기록
+
+2027-01-01 Playwright Chromium 375×812에서 확인했다. 느린 응답·오류·문서 생김은 라이브 페이지를 열고 브라우저가 받을 응답만 붙잡거나 끊거나 바꿔서 재현했다.
+
+| 상황 | 화면에 나오는 것 | 확인한 값(`data-state`) | 코드 | 캡처 |
+|---|---|---|---|---|
+| 느린 응답 | 1.2초가 넘으면 "위키백과 응답이 늦다. 12-28 10:02에는 문서가 없었다." 응답이 오면 "지금도 문서가 없다 · 11:10 확인" | `pending` → `slow`(화면을 연 지 1,602ms에 읽은 값) → `ok` | `src/client/app.js:291` | [느린 응답](docs/screenshots/mobile-recheck-slow.png) |
+| API 오류 | "위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다."와 `다시 확인` 버튼 | `error` | `src/client/app.js:370` | [API 오류](docs/screenshots/mobile-recheck-error.png) |
+| 그사이 문서 생김 | "그사이 스팟 잇! 문서가 생겼다". 뼈대 복사·편집 동작을 감춘다 | `filled` · `#prep-actions`, `#copy-bar`, `.skeleton-view`는 `hidden` | `src/client/app.js:355` (`hidePrepActions`) | [문서 생김](docs/screenshots/mobile-recheck-filled.png) |
+| 빈 결과(찾기) | "찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다." | `empty` | `src/client/app.js:447` (`showMessage`) | [찾기 결과 없음](docs/screenshots/mobile-search-empty.png) |
+| 찾기 색인 실패 | "찾기 목록을 받지 못했다. 분야 칩을 눌러 본다." | `error` | `src/client/app.js:403` (`loadIndex`) | [색인 실패](docs/screenshots/mobile-search-failed.png) |
+| 빈 결과(분야) | "이 분야에서 확인한 이름은 모두 문서가 있거나 확인이 더 필요하다."와 빈 문서가 있는 다른 분야 링크 | `empty` · 첫 화면은 `.sheet`, 분야 페이지는 `.conclusion`에 붙는다 | `src/server/render.mjs:560`(첫 화면) · `src/server/render.mjs:609`(`renderFieldEmpty`) | [빈 분야(첫 화면)](docs/screenshots/mobile-empty-field.png) |
+| 한 줄 공유 문장 복사 | 첫 화면 공유 줄 버튼을 누르면 `복사했다`로 바뀌고 1.5초 뒤 돌아온다. 클립보드 내용 = `data-quote`(83자) | 버튼 글자 `복사했다` · `clip === data-quote` true | `src/client/app.js:471`(`initCopyQuote`) · `src/core/copy.mjs:55`(`paradoxQuote`) | [공유 문장 복사](docs/screenshots/mobile-share-copy.png) |
+
+```js
+// src/client/app.js 291~295줄
+    recheckTimer = setTimeout(function () {
+      recheck.textContent = '위키백과 응답이 늦다. ' + lastWhen + '에는 문서가 없었다.';
+      recheck.className = 'recheck state-caution';
+      recheck.setAttribute('data-state', 'slow');
+    }, 1200);
+```
+
+- 검증 로그 `../qa/r7_live/states-report.json`: `slow.elapsedMs` 1602 · `slow.after.state` `slow` · `slow.afterResolve.state` `ok` · `error.retry` true · `filled.prepActionsHidden` true · `search.emptyState` `empty` · `search_error.state` `error` · `quote.label` `복사했다` · `quote.match` true
+- 빈 분야는 후보가 없는 스냅샷을 로컬 서버로 띄워 확인했다(`../qa/r7_local/states-report.json`의 `empty_field.state` `empty`). 나머지 캡처는 `https://not-yet-written.pages.dev`에서 찍었다.
 
 ## 이번 주 발견
 
@@ -263,13 +340,14 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 | ![휴대폰 질문 페이지](docs/screenshots/mobile-question.png) | ![데스크톱 질문 페이지](docs/screenshots/desktop-question.png) |
 | ![태블릿 첫 화면](docs/screenshots/tablet-home.png) | ![태블릿 이름 페이지](docs/screenshots/tablet-name.png) |
 
-배포 주소 https://not-yet-written.pages.dev 의 화면을 Chromium(Noto CJK 글꼴)으로 찍은 2026-12-31 라이브 캡처 22장이다(2026-12-27 주 측정). `mobile-empty-field.png` 한 장만 후보가 없는 스냅샷을 로컬 서버로 띄운 화면이다.
-위 표의 10장은 위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지, 맨 아래 태블릿 768×1024다. 6차에서 더한 12장도 모두 `docs/screenshots/`에 있다.
+배포 주소 https://not-yet-written.pages.dev 의 화면을 Chromium(Noto CJK 글꼴)으로 찍은 2027-01-01 라이브 캡처 24장이다(2026-12-27 주 측정). `mobile-empty-field.png` 한 장만 후보가 없는 스냅샷을 로컬 서버로 띄운 화면이다.
+위 표의 10장은 위에서부터 첫 화면, 이름 페이지(문서 준비지), 분야 페이지, 질문 페이지, 맨 아래 태블릿 768×1024다. 6차에서 더한 12장과 7차에서 더한 `mobile-share-copy.png`(첫 화면 공유 문장 복사)·`mobile-search-hits.png`(찾기 결과)도 `docs/screenshots/`에 있다.
 
 | 새 캡처 | 보이는 것 |
 |---|---|
 | [`mobile-insights.png`](docs/screenshots/mobile-insights.png) · [`tablet-insights.png`](docs/screenshots/tablet-insights.png) · [`desktop-insights.png`](docs/screenshots/desktop-insights.png) | `/insights` 세 폭 |
 | [`mobile-insights-share.png`](docs/screenshots/mobile-insights-share.png) | `/insights`의 공유 인용문과 복사 버튼 |
+| [`mobile-share-copy.png`](docs/screenshots/mobile-share-copy.png) · [`mobile-search-hits.png`](docs/screenshots/mobile-search-hits.png) | 7차: 첫 화면 공유 문장 복사 버튼 · 이름·질문 찾기 결과 |
 | [`report-3-facts.png`](docs/screenshots/report-3-facts.png) | 한 장 요약 `/insights/report.svg`(1080×1350) |
 | [`mobile-recheck-slow.png`](docs/screenshots/mobile-recheck-slow.png) · [`mobile-recheck-error.png`](docs/screenshots/mobile-recheck-error.png) · [`mobile-recheck-filled.png`](docs/screenshots/mobile-recheck-filled.png) | 준비지 재확인: 느린 응답 · 오류 · 그사이 문서 생김 |
 | [`mobile-search-empty.png`](docs/screenshots/mobile-search-empty.png) · [`mobile-search-failed.png`](docs/screenshots/mobile-search-failed.png) | 찾기: 결과 없음 · 색인 실패 |
@@ -311,7 +389,7 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 
 ### 데이터 행 옆 원문 링크 — 실제 HTML
 
-2026-12-31에 만든 `dist/`에서 그대로 옮겼다. 차례로 `/f`의 분야 줄, 분야 페이지의 다른 이름 줄, `/insights`의 분야 줄, 질문 페이지의 이름 줄, `/insights`의 TOP 5 행이다.
+2027-01-01에 만든 `dist/`에서 그대로 옮겼다. 차례로 `/f`의 분야 줄, 분야 페이지의 다른 이름 줄, `/insights`의 분야 줄, 질문 페이지의 이름 줄, `/insights`의 TOP 5 행이다.
 
 ```html
 <li><a class="field-link" href="/f/products-baby-boardgames">보드게임 및 퍼즐</a><span class="field-sum">확인한 이름 50개 중 32개 문서 없음 · 확인 필요 1개 · <a href="https://www.genrank.com/ko-kr/c/products-baby-boardgames" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a></span></li>
@@ -339,7 +417,7 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 | `/f/products-baby-boardgames` | 47 | 47 | 28 |
 | `/n/스팟-잇` | 43 | 41 | 5 |
 | `/q/board-games-families-kids-ko` | 9 | 8 | 0 |
-| `/insights` | 23 | 22 | 21 |
+| `/insights` | 26 | 25 | 24 |
 
 - 질문 페이지는 `GenRank.com에서 보기` 대신 `GenRank.com 질문 원문 보기`, `GenRank.com 분야 원문 보기`, `GenRank.com 이름 원문`으로 적는다.
 - 6차에서 링크를 더한 곳: `/f`의 분야 줄, 분야·이름 페이지의 다른 빈 문서 줄, 새 이름 줄, 첫 화면 소식 줄, `/insights`의 분야 줄과 TOP 5 행, 옆판 대조 결과, 404의 분야 줄.
@@ -368,7 +446,9 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 - **찾기 상자**: 라벨 13px 아래에 44px 높이의 입력칸과 버튼을 한 줄로 놓고, 600px부터는 라벨까지 한 줄이다. 결과는 바로 아래에 펼치고 줄마다 위에 1px 괘선을 둔다.
 - **빈칸 카드**: 원고면 안에 1080:1350 비율 그대로 놓는다. 휴대폰은 폭을 다 쓰고, 600px부터는 최대 360px로 가운데에 둔다.
 - **측정 주 줄과 발견 카드**: 측정 주 줄(`.week-strip`)은 14/22px이고 날짜를 굵게, 링크 3개를 함께 둔다. 원고면 아래 `.insight-card`는 위 2px 먹선·아래 1px 괘선에 제목 20/29(600px부터 24/34), 인용문 `.share-quote`는 위아래 괘선으로 가른다. 휴대폰 순서는 제목 → 측정 주 줄 → 찾기 → 칩 → 원고면 → 발견 카드 → 소개 → 소식이다.
-- **`/insights`**: 최대 폭 880px. 발견마다 `발견 N`을 붉은 13/19로, 제목 22/31(600px부터 27/37), 설명 16/26, 근거 줄 순서로 놓는다. 분야 줄은 375px에서 한 칸(이름/막대/숫자/링크), 600px부터 `9em 1fr 10em 8em` 네 칸이다. `progress`는 높이 12px, `accent-color: var(--absent)`다.
+- **`/insights`**: 최대 폭 880px. 맨 위에 역설 대조 리드(`.paradox-lead`)를 두고, 발견마다 `발견 N`을 붉은 13/19로, 제목 22/31(600px부터 27/37), 설명 16/26, 근거 줄 순서로 놓는다. 발견 2 아래 `.fact-bars`는 가장 많이 빈 분야와 가장 적게 빈 분야를 같은 눈금의 `<progress>` 막대 두 개로 비교한다(게임 이벤트 33/50 ↔ 한국 영화 0/50). 분야 줄은 375px에서 분야명 → 막대 → 숫자·링크 세 줄, 600px부터 `9em 1fr 11em 9.5em` 네 칸에 숫자를 오른쪽 맞춤한다. `progress`는 높이 12px, `accent-color: var(--absent)`다.
+- **역설 대조표(7차)**: 첫 화면·이름 페이지·`/insights` 맨 위의 `.paradox`는 왼쪽 `AI 답변 · 최근 4주` 77번(붉은 명조 36/40, 600px부터 44/48, 960px부터 52/56)과 오른쪽 `한국어 위키백과` 0줄(먹색 명조)을 1px 괘선 하나로 가른다. 왼쪽 아래에는 답변 한 번에 하나씩 그은 눈금(`.tick` 3×10px, 600px부터 4×12px) 77개, 오른쪽에는 아무 눈금도 없는 빈 줄(1px 점선)이 있다.
+- **공유 줄(7차)**: `.sheet-share`는 버튼 아래에 14.5/22(600px부터 15/24) 한 줄로, `한 줄 공유 문장 복사` 버튼과 `빈칸 카드 내려받기 · 1080×1350 SVG` 링크를 둔다. 600px부터 가운뎃점(·)이 보인다.
 - **쓰지 않은 것**: 그라데이션, 그림자, 유리 효과, 그림문자, 한쪽 색 띠, 카드 격자. 외부 글꼴과 외부 스크립트도 없다. 이 가운데 문자열로 찾을 수 있는 것은 `scripts/check-copy.mjs`가 검사한다.
 
 ## 빈 결과·느린 응답·오류를 알리는 방법
@@ -389,6 +469,24 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 
 - API 오류와 한도 소진 배너는 저장본의 `meta.genrank_refresh.status` 값을 읽어 띄운다. 지금 배치는 실패하면 이전 저장본을 건드리지 않고 결과를 `data/refresh-log.json`에만 적는다. 그래서 실제 갱신 실패는 이 두 배너가 아니라 지난 측정 주 배너와 `/status`의 최근 갱신 기록에 나타난다.
 - 정적 배포본의 배너, 남은 날, `/status`는 `npm run export`를 실행한 시점의 값이다. 준비지 재확인만 열 때마다 새로 묻는다.
+
+## 7차 개선에서 바꾼 것
+
+2027-01-01에 고쳤다.
+
+| 지적된 항목 (6차) | 바꾼 것 | 확인할 곳 |
+|---|---|---|
+| 디자인과 만듦새 — "휴대폰 배치와 반응형 디자인을 확인할 자료가 없다" · "다른 참가작보다 완성도가 눈에 띄게 높다고 보기 어렵다" | README 앞쪽을 **캡처 4장 → 375×812·1440×900 글자 배치도 → 색·글꼴·크기·여백 표 → `styles.css` 실제 발췌 → 편집 원칙** 순서로 다시 짰다. 화면에는 역설 대조표 `.paradox`(붉은 눈금 77개 ↔ 빈 줄 0줄), 공유 줄 `.sheet-share`, `/insights` 격차 막대 `.fact-bars`를 더하고 제목 아래 괘선·`text-wrap: balance`·모바일 카드 폭·네 칸 기준선을 다듬었다 | 위 [화면 먼저](#화면-먼저--2027-01-01-라이브-캡처-4장) 절 · `src/client/styles.css:183-203` · `283-288` |
+| 독창성 — "남에게 알릴 만큼 놀라운 장면이 뚜렷하지 않다" | 첫 화면 이름 위에 `AI 답변 77번 ↔ 한국어 위키백과 0줄` 역설 대조표. AI 답변 한 번에 눈금 하나(`.tick`, 100개 상한 뒤 `+`)를 긋고 위키백과 쪽은 빈 줄로 둔다. 그 아래 `한 줄 공유 문장 복사`(`data-quote`, `paradoxQuote`)와 `빈칸 카드 내려받기 · 1080×1350 SVG`(`/card/{slug}.svg`) | `src/server/render.mjs:287`(`renderParadox`) · `305`(`renderSheetShare`) · `src/core/copy.mjs:55`(`paradoxQuote`) |
+| 사용자와 문제 — "두드러진 재방문 설계가 아니다" | 주간 새 빈칸 34개·RSS·`내 준비 목록 이어 쓰기`·3분 워크플로 동선은 그대로 두고, 375×812 첫 화면 안에 공유 줄(y 735~779)까지 들어오게 맞췄다 | [다시 찾아오는 이유](#다시-찾아오는-이유) |
+| 흔한 AI 디자인 — "실제 배치와 꾸밈이 드러나지 않는다" | 보라·파랑 그라데이션, 그림자, 그림문자, 한쪽 색 띠, 카드 격자 없이 기존 색 토큰만 쓴다(`check-copy` 검사). `/insights`는 600px↑에서 `[분야명 9em][막대 1fr][숫자 11em][원문 9.5em]` 네 칸 기준선을 맞췄다 | [흔한 AI 디자인을 피한 편집 원칙](#흔한-ai-디자인을-피한-편집-원칙) |
+
+- 새 함수: `hasParadox`·`paradoxLabel`·`paradoxQuote` (`src/core/copy.mjs:52-64`). 숫자는 모두 스냅샷의 `mentions_4w`·`sourceDomainCount`·`wiki.status`에서 나온다(허구 0). 예문: "AI는 스팟 잇!을 77번 말했는데, 한국어 위키백과는 0줄이다. 인용 도메인 22곳 · 출처: GenRank.com · 2026-12-27 주 측정"
+- `/insights`: 맨 위 역설 대조 리드(`renderParadoxLead` — `src/server/render.mjs:755`), 발견 2 아래 격차 막대 두 개(`renderFactBars` — `src/server/render.mjs:749`: 게임 이벤트 33/50 ↔ 한국 영화 0/50), 분야 12줄·TOP 5는 그대로.
+- 첫 화면·이름 페이지 공유 줄: `한 줄 공유 문장 복사`(누르면 `복사했다`로 바뀌고 1.5초 뒤 돌아온다, `bindCopyQuote` — `src/client/app.js:474`) + `빈칸 카드 내려받기 · 1080×1350 SVG`. `#copy-quote`(`/insights` 페이지)도 같은 `data-copy-quote`로 묶었다.
+- 타이포·여백: 제목 `.tagline`·`.fact-headline`·`.insight-card h2`에 `text-wrap: balance`, `.insight-card`는 375px에서 원고면과 같은 화면 폭(`margin: 22px -20px 0`), 제목 아래 1px 괘선, 600px↑ 준비 세 단계는 칸마다 위 괘선.
+- 테스트 205 → **211개**: `tests/design.test.mjs` 6개(역설 대조표 눈금 수·상한 100·없는 경우, `paradoxQuote`, 공유 줄, `/insights` 리드·격차 막대, `[data-copy-quote]`·CSS 규칙).
+- 2027-01-01 라이브 실측: 주 버튼 아래 끝 **681px**(375) · **788px**(768) · **824px**(1440), 가로 넘침 **0**(8폭 × 5화면 = 40조합), 콘솔·페이지 오류 **0**, 역설 대조표 홈·이름·`/insights`에 있고 눈금 **77개**.
 
 ## 6차 개선에서 바꾼 것
 
@@ -425,7 +523,7 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 - 적는 것: 이름, `AI 답변 77번`, `인용 도메인 22곳`, `한국어 위키백과 문서 없음`, `출처: GenRank.com · 2026-12-27 주 측정`, 이름 페이지 주소. 모르는 값은 0으로 적지 않고 줄째 뺀다.
 - 문서가 없는 이름 148개만 만든다. 문서가 있거나 확인이 필요한 이름의 주소는 404다.
 - 준비지를 열 수 있는 이름 69개의 `/n/{slug}`에는 미리보기 `<figure class="blank-card">`와 `내려받기` 링크가 있다.
-- 코드: `renderBlankCardSvg` — `src/server/render.mjs:1352` · `renderBlankCardFigure` — `src/server/render.mjs:312`
+- 코드: `renderBlankCardSvg` — `src/server/render.mjs:1412` · `renderBlankCardFigure` — `src/server/render.mjs:346`
 
 **주간 빈칸 피드** — `GET /feed.xml`
 
@@ -433,25 +531,26 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 - 이번 주 새로 나온 빈 문서 이름 34개를 보낸다. 새 이름이 없는 주에는 인용 도메인이 2곳 이상인 빈 문서를 답변 횟수 순으로 20개까지 보낸다.
 - 항목 예: 제목 `우봉고 미니 — AI 답변 6번 · 한국어 위키백과 문서 없음`, 링크 `/n/{slug}`, 설명 `우봉고 미니는 최근 4주 AI 답변에 6번 나왔다. 한국어 위키백과에는 아직 문서가 없다. 출처: GenRank.com`
 - 모든 화면의 `<head>`에 `application/rss+xml` 링크가 있고, 홈·분야 옆판과 푸터에도 링크가 있다.
-- 코드: `renderFeedXml` — `src/server/render.mjs:1452`
+- 코드: `renderFeedXml` — `src/server/render.mjs:1512`
 
 **찾기** — 첫 화면 `#find-q`, `#find-results`와 `GET /data/search.json`
 
 - 색인에는 이름 580개(답변 횟수 순: slug, label, fieldKey, field, mentions, domains, blank)와 문서 없는 이름이 나온 질문 54개가 들어 있다.
 - 첫 입력 때 색인을 한 번만 받는다. 2글자부터 이름 8개, 질문 4개까지 링크로 보여 준다. `우봉고`를 넣으면 우봉고(28번)와 우봉고 미니(6번)가 나온다.
 - 찾는 일은 브라우저 안에서 끝나므로 입력하는 동안 넣은 글자를 서버로 보내지 않는다. 결과가 없는데 `찾기`를 누르거나 자바스크립트가 없으면 폼이 `GET /f?q=…`로 넘어가 분야 목록을 연다. 이때는 넣은 글자가 주소에 실리지만 서버는 그 값을 쓰지 않는다.
-- 코드: `initFind` — `src/client/app.js:383` · `renderSearchIndex` — `src/server/render.mjs:1480`
+- 코드: `initFind` — `src/client/app.js:383` · `renderSearchIndex` — `src/server/render.mjs:1540`
 
 ## 이 데이터로만 알 수 있는 3가지 — /insights
 
-- **페이지**: `/insights`는 `renderInsightsPage`(`src/server/render.mjs:723`)가 만들고 `renderLayout`으로 감싼다. h1은 `이 데이터로만 알 수 있는 3가지`이고 `Article` JSON-LD가 있다.
+- **페이지**: `/insights`는 `renderInsightsPage`(`src/server/render.mjs:782`)가 만들고 `renderLayout`으로 감싼다. h1은 `이 데이터로만 알 수 있는 3가지`이고 `Article` JSON-LD가 있다.
 - **계산**: `computeInsights`(`src/core/insights.mjs:57`)가 스냅샷에서 `top20Blank`, `topBlank`, `topBlankRank`, `fieldRates`, `high`, `low`, `gap`, `mentionsBlank`, `sourceDomains`, `withSources`, `with5` 등을 센다. 횟수를 모르는 이름은 0번으로 치지 않고 순위에서 뺀다.
 - **문장**: `buildFacts`(`src/core/insights.mjs:175`)가 발견 3문장과 근거 링크를, `shareQuote`(`src/core/insights.mjs:182`)가 한 줄 인용을 만든다. 상위 20개에 빈 문서가 없거나 셀 이름이 없는 주에는 그에 맞는 다른 문장을 쓴다. 예시 스냅샷에서도 같은 코드가 돈다.
 - **분야 12줄과 TOP 5**: 비율은 `<progress class="rate-progress" max="50" value="33">`로 그린다. 줄마다 분야 페이지 링크와 `GenRank.com에서 보기`가 있고, TOP 5 표에는 이름·횟수·도메인·분야·원문 링크가 있다.
-- **한 장 요약**: `/insights/report.svg`는 `renderInsightsReportSvg`(`src/server/render.mjs:1396`)가 만드는 1080×1350 SVG다. 붉은 번호 1·2·3, 발견 제목과 설명, `출처: GenRank.com · 2026-12-27 주 측정`, `not-yet-written.pages.dev/insights`를 적는다.
+- **역설 대조 리드와 격차 막대(7차)**: 맨 위 `renderParadoxLead`(`src/server/render.mjs:755`)가 `.paradox paradox-lead`로 AI 답변 77번 ↔ 한국어 위키백과 0줄을 보여 주고, 발견 2 아래 `renderFactBars`(`src/server/render.mjs:749`)가 `high`·`low` 분야를 같은 눈금의 `<progress>` 두 개로 견준다. 견줄 분야가 없으면 넣지 않는다.
+- **한 장 요약**: `/insights/report.svg`는 `renderInsightsReportSvg`(`src/server/render.mjs:1456`)가 만드는 1080×1350 SVG다. 붉은 번호 1·2·3, 발견 제목과 설명, `출처: GenRank.com · 2026-12-27 주 측정`, `not-yet-written.pages.dev/insights`를 적는다.
 - **공유 그림**: `/og/insights.svg`는 `renderOgSvg(snapshot, 'insights', …)`가 만드는 1200×630 SVG다.
-- **첫 화면**: `.week-strip`(`renderWeekStrip` — `src/server/render.mjs:489`)은 찾기 상자 위에, `.insight-card`(`renderInsightCard` — `src/server/render.mjs:497`)는 원고면 아래에 있다.
-- **한 줄 인용 복사**: `#copy-quote`를 누르면 `initCopyQuote`(`src/client/app.js:471`)가 `data-quote`를 클립보드에 넣는다. 복사할 수 없으면 인용문을 골라 준다.
+- **첫 화면**: `.week-strip`(`renderWeekStrip` — `src/server/render.mjs:525`)은 찾기 상자 위에, `.insight-card`(`renderInsightCard` — `src/server/render.mjs:533`)는 원고면 아래에 있다.
+- **한 줄 인용 복사**: `#copy-quote`를 누르면 `initCopyQuote`(`src/client/app.js:471`)가 `data-quote`를 클립보드에 넣는다. 7차부터 `[data-copy-quote]` 버튼 전부(첫 화면 공유 줄 포함)에 붙는다. 복사할 수 없으면 인용문을 골라 준다.
 - **이어 쓰기**: `renderResumePrep`(`src/client/app.js:90`)이 `localStorage`에 있는 준비 중 목록의 첫 이름으로 `#resume-prep`에 `내 준비 목록 이어 쓰기 — {이름}` 링크를 채운다. 목록이 비면 감춘다.
 - **정적 배포본**: `scripts/export-static.mjs`가 `/insights`, `/insights/report.svg`, `/og/insights.svg`를 내보내고 `_headers`에 `/insights/report.svg` 캐시 규칙을 둔다.
 
@@ -468,8 +567,8 @@ Base URL: `https://www.genrank.com/api/v2` — 모든 라우트 GET, `Authorizat
 | 3가지 발견 | `/insights` | 이 데이터로만 알 수 있는 3가지 — 아직 없는 문서 | AI가 가장 자주 부르는 이름 20개 중 3개가 한국어 위키백과에 없다. 문서 없는 이름 148개는 AI 답변에 1147번 불렸고, 288개 도메인에서 인용됐다. 2026-12-27 주 측정. 출처: GenRank.com | `https://not-yet-written.pages.dev/og/insights.svg?v=2026-12-27` |
 
 - 이름 580개, 분야 12개, 질문 54개에 `/insights`를 더한 647쪽의 `<title>`이 모두 다르다. 질문 페이지는 제목만 다르고 설명은 같은 문장을 쓴다.
-- 같은 값이 `og:title`, `og:description`, `twitter:title`, `twitter:description`, `twitter:image`에도 들어간다. `canonical`과 `og:url`은 페이지마다 자기 주소다. 코드는 `renderLayout` — `src/server/render.mjs:180`.
-- 공유 그림은 1200×630 SVG 647장(이름 580·분야 12·질문 54·`/insights` 1)이고 이름·분야·질문마다 문구가 다르다. 코드는 `renderOgSvg` — `src/server/render.mjs:1276`. `/f`, `/about`, `/status`는 기본 분야의 그림을 함께 쓴다.
+- 같은 값이 `og:title`, `og:description`, `twitter:title`, `twitter:description`, `twitter:image`에도 들어간다. `canonical`과 `og:url`은 페이지마다 자기 주소다. 코드는 `renderLayout` — `src/server/render.mjs:181`.
+- 공유 그림은 1200×630 SVG 647장(이름 580·분야 12·질문 54·`/insights` 1)이고 이름·분야·질문마다 문구가 다르다. 코드는 `renderOgSvg` — `src/server/render.mjs:1336`. `/f`, `/about`, `/status`는 기본 분야의 그림을 함께 쓴다.
 - `<head>`에는 `<link rel="alternate" type="application/rss+xml" title="아직 없는 문서 — 주간 빈칸" href="/feed.xml">`도 있다.
 - 정적 배포본을 만드는 `scripts/export-static.mjs`가 `/og/n`, `/og/f`, `/og/q`, `/og/insights.svg` 그림 647개를 모두 내보낸다.
 
@@ -620,17 +719,17 @@ function pickRuns(runs) {
 
 | 상황 | 화면에 나오는 것 | 코드(파일:줄) | 함수 |
 |---|---|---|---|
-| 상태 문구 전체 | 아래 발췌 | `src/core/copy.mjs:105` | `stateCopy` · 키: `empty`, `slow`, `apiErrorGenrank`, `apiErrorWiki`, `stale`, `quota`, `recheckNone`, `recheckExists`, `recheckFailed`, `rechecking` |
-| 빈 분야 | `empty` 문구와 빈 문서가 있는 다른 분야 링크 | `src/server/render.mjs:573`, 첫 화면은 `src/server/render.mjs:524` | `renderFieldEmpty`, `renderHomePage` |
-| 지난 주·API 오류·한도 소진 | 화면 맨 위 배너 | `src/server/render.mjs:145`, 조건 판단은 `src/server/render.mjs:105` | `renderBanners`, `pageState` |
+| 상태 문구 전체 | 아래 발췌 | `src/core/copy.mjs:121` | `stateCopy` · 키: `empty`, `slow`, `apiErrorGenrank`, `apiErrorWiki`, `stale`, `quota`, `recheckNone`, `recheckExists`, `recheckFailed`, `rechecking` |
+| 빈 분야 | `empty` 문구와 빈 문서가 있는 다른 분야 링크 | `src/server/render.mjs:609`, 첫 화면은 `src/server/render.mjs:560` | `renderFieldEmpty`, `renderHomePage` |
+| 지난 주·API 오류·한도 소진 | 화면 맨 위 배너 | `src/server/render.mjs:146`, 조건 판단은 `src/server/render.mjs:106` | `renderBanners`, `pageState` |
 | 준비지 재확인 | "위키백과를 다시 확인하는 중" 뒤 결과 | `src/client/app.js:276` | `runRecheck` |
 | 재확인이 1.2초 넘게 걸림 | "위키백과 응답이 늦다. …" | `src/client/app.js:291` | `recheckTimer` |
 | 재확인 실패 | "위키백과를 확인하지 못했다. …"와 `다시 확인` 버튼 | `src/client/app.js:370`, 버튼은 `src/client/app.js:316` | `showRetry` |
 | 찾기 결과 없음 | "찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다." | `src/client/app.js:447` | `initFind` 안의 `draw` |
 | 찾기 색인을 받지 못함 | "찾기 목록을 받지 못했다. 분야 칩을 눌러 본다." 다음 입력 때 다시 받는다 | `src/client/app.js:403` | `initFind` 안의 `loadIndex` |
-| 화면 생성 실패 | 500 "화면을 만들지 못했다" | `src/server/render.mjs:1166` | `renderErrorPage` |
+| 화면 생성 실패 | 500 "화면을 만들지 못했다" | `src/server/render.mjs:1226` | `renderErrorPage` |
 
-### 문구 — `src/core/copy.mjs:106-111`
+### 문구 — `src/core/copy.mjs:122-127`
 
 ```js
   empty: state('empty', '이 분야에서 확인한 이름은 모두 문서가 있거나 확인이 더 필요하다.', '빈 문서가 있는 분야 보기'),
@@ -668,18 +767,18 @@ function pickRuns(runs) {
       });
 ```
 
-### 배너가 뜨는 조건 — `src/server/render.mjs:110-113`, `src/server/render.mjs:152-164`
+### 배너가 뜨는 조건 — `src/server/render.mjs:111-114`, `src/server/render.mjs:153-165`
 
 예시 데이터가 아니고 지난 주 저장본이면 `stale`, 갱신 상태가 오류면 `apiErrorGenrank`, 한도 소진이면 `quota` 배너를 만든다.
 
 ```js
-// 110~113줄
+// 111~114줄
   const stale = Boolean(week && week < latestSunday) || Boolean(edition.stale_at);
   const refreshStatus = snapshot.meta?.genrank_refresh?.status || '';
   const genrankError = refreshStatus === 'error' || refreshStatus === 'failed';
   const quotaExhausted = refreshStatus === 'quota_exhausted';
 
-// 152~164줄
+// 153~165줄
   } else if (state.stale) {
     out.push(
       `<div class="banner banner-stale" data-banner="stale" role="status">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></div>`,
@@ -779,7 +878,7 @@ User-Agent는 `NotYetWritten/1.0 (article preparation service)` 하나만 쓴다
 ## 테스트
 
 ```bash
-npm test                                   # node --test tests/index.js — 205개 통과
+npm test                                   # node --test tests/index.js — 211개 통과
 npm run check                              # check-copy + check-secrets
 node scripts/export-static.mjs             # dist/ 정적 배포본
 node scripts/smoke.mjs http://localhost:8787
@@ -788,18 +887,21 @@ node scripts/smoke.mjs http://localhost:8787
 - 단위·계약·배치 테스트는 모두 오프라인이다(가짜 fetch). 실제 키가 없어도 통과한다.
 - 브라우저 검증은 `../qa/qa_e2e.py`(Playwright Chromium, 375×812·1440×900, JS 끔 포함)로 했고 결과는 `../qa/qa-e2e-result.json`에 있다.
 - `docs/screenshots/`의 캡처는 저장소 밖의 Playwright Chromium 스크립트로 배포 주소를 열어 찍는다.
+- 211개는 5차까지의 194개에 6차 `tests/insights.test.mjs` 11개와 7차 `tests/design.test.mjs` 6개를 더한 수다.
+- 7차 `tests/design.test.mjs` 6개는 역설 대조표(이름보다 먼저, 눈금 77개·상한 100·`+`, 문서 있음·횟수 모름이면 없음), `paradoxQuote`(이름·횟수·0줄·출처, 횟수가 없으면 빈 문자열), 공유 줄(`data-copy-quote`·`/card/{slug}.svg` 내려받기), `/insights` 리드·격차 막대 두 개(빈 스냅샷에서는 없음), `[data-copy-quote]`와 새 CSS 규칙을 확인한다.
 - 205개는 5차까지의 194개에 `tests/insights.test.mjs` 11개를 더한 수다. 새 11개는 이런 것을 본다.
   - `computeInsights`의 값을 스냅샷에서 다시 센 값과 대조하고, 분야 상태를 바꾸면 `high`·`low`·`gap`이 다시 계산되는지 확인한다.
   - `buildFacts`가 3문장을 내고, 횟수를 4321로 바꾸면 문장도 바뀌는지, `shareQuote`가 한 줄인지 확인한다.
   - `/insights` 페이지와 SVG, `dispatch`의 새 라우트 3개, sitemap, 첫 화면의 순서와 발견 카드, GenRank.com 원문 링크, `app.js`·`styles.css`의 새 규칙을 확인한다.
-- 6차 화면 확인은 Playwright로 했다. `../qa/shoot_r6.py`는 라이브 375×812·768×1024·1440×900 캡처와 320~1440px 8개 폭의 가로 넘침, 콘솔·페이지 오류를 `../qa/r6_live/report.json`에 남긴다. `../qa/check_r6_states.py`는 느림·오류·문서 생김·빈 결과·복사·이어 쓰기를 `../qa/r6_live/states-report.json`에 남긴다.
+- 6·7차 화면 확인은 Playwright로 했다. `../qa/shoot_r7.py`(6차 `shoot_r6.py`에 역설 대조표·격차 막대 계측을 더함)는 라이브 375×812·768×1024·1440×900 캡처와 320~1440px 8개 폭의 가로 넘침, 콘솔·페이지 오류를 `../qa/r7_live/report.json`에 남긴다. `../qa/check_r6_states.py`는 느림·오류·문서 생김·빈 결과·복사·이어 쓰기를 `../qa/r7_live/states-report.json`에 남긴다.
 
-| 2026-12-31 라이브 실측 | 값 |
+| 2027-01-01 라이브 실측 | 값 |
 |---|---|
 | 가로 넘침 | 0 (8개 폭 × 홈·분야·이름·질문·`/insights` = 40조합) |
 | 콘솔·페이지 오류 | 0 |
-| 첫 화면 주 버튼 아래 끝 | 554px(375) · 640px(768) · 668px(1440) |
-| `/insights` | 발견 3개 · 비율 막대 12개 · GenRank.com 링크 22개 |
+| 첫 화면 주 버튼 아래 끝 | 681px(375) · 788px(768) · 824px(1440) — 812·1024·900 안 |
+| 역설 대조표 | 홈·이름·`/insights`에 있고 눈금 77개(100 상한). 상세 §화면 |
+| `/insights` | 발견 3개 · 비율 막대 12개 + 격차 막대 2개 · GenRank.com 링크 25개 |
 | 스모크 | 17/17 (`node scripts/smoke.mjs https://not-yet-written.pages.dev`) |
 | `npm run export`가 보고한 파일 수 | 1,453개 (`404.html`·`names.json`·`_headers`는 따로 쓴다) |
 

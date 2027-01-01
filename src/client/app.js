@@ -467,26 +467,48 @@
     if (input.value) { loadIndex(); draw(); }
   }
 
-  // ── 한 줄 인용 복사: 복사할 수 없으면 인용문을 골라 준다 ──
+  // ── 한 줄 복사: 복사할 수 없으면 같은 문장을 골라 준다 ──
   function initCopyQuote() {
-    var btn = document.getElementById('copy-quote');
-    if (!btn) return;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-copy-quote]'), bindCopyQuote);
+  }
+  function bindCopyQuote(btn) {
+    var label = btn.textContent;
+    var share = btn.closest('.sheet-share');
+    var timer = 0;
+    function findQuote() {
+      if (!share) {
+        var box = btn.closest('section') || document;
+        return box.querySelector('.share-quote') || document.querySelector('.share-quote');
+      }
+      // 원고면에는 문장이 보이지 않으므로 공유 줄 아래에 한 번만 적는다.
+      var line = share.nextElementSibling;
+      if (!line || !line.classList.contains('share-quote')) {
+        line = document.createElement('p');
+        line.className = 'share-quote';
+        line.textContent = btn.getAttribute('data-quote') || '';
+        share.parentNode.insertBefore(line, share.nextSibling);
+      }
+      return line;
+    }
     function selectQuote() {
-      var box = btn.closest('section') || document;
-      var quote = box.querySelector('.share-quote') || document.querySelector('.share-quote');
+      var quote = findQuote();
       var selection = window.getSelection ? window.getSelection() : null;
       if (!quote || !selection) return;
       selection.removeAllRanges();
       var range = document.createRange();
       range.selectNodeContents(quote);
       selection.addRange(range);
-      btn.textContent = '인용문을 골랐다 — 길게 눌러 복사';
+      clearTimeout(timer);
+      btn.textContent = share ? '길게 눌러 복사' : '인용문을 골랐다 — 길게 눌러 복사';
+    }
+    function showCopied() {
+      clearTimeout(timer);
+      btn.textContent = '복사했다';
+      timer = setTimeout(function () { btn.textContent = label; }, 1500);
     }
     btn.addEventListener('click', function () {
       if (!navigator.clipboard || !navigator.clipboard.writeText) { selectQuote(); return; }
-      navigator.clipboard.writeText(btn.getAttribute('data-quote') || '')
-        .then(function () { btn.textContent = '복사했다'; })
-        .catch(selectQuote);
+      navigator.clipboard.writeText(btn.getAttribute('data-quote') || '').then(showCopied).catch(selectQuote);
     });
   }
 

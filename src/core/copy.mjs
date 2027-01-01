@@ -1,6 +1,7 @@
 // 화면 문구. 모든 함수는 순수 함수다.
-import { eun, formatWeek } from './text.mjs';
+import { eul, eun, formatWeek } from './text.mjs';
 import { isBlankStatus } from './match.mjs';
+import { sourceDomainCount } from './evidence.mjs';
 
 export const SITE_NAME = '아직 없는 문서';
 export const TAGLINE = 'AI는 부르는데 백과사전에는 없는 이름';
@@ -45,6 +46,21 @@ export function blankAxisTerms({ mentions, domains, status }) {
     domains >= 1 && { label: '인용 도메인', value: `${domains}곳` },
     { label: status === 'other_lang_only' ? '한국어 위키백과' : '위키백과', value: '문서 없음', blank: true },
   ].filter(Boolean);
+}
+
+// 횟수를 아는 빈 문서에만 두 숫자를 맞대어 보인다.
+export const hasParadox = (name) => isBlankStatus(name?.wiki?.status) && name.mentions_4w >= 1;
+export const paradoxLabel = (mentions) => `AI 답변 ${mentions}번, 한국어 위키백과 0줄`;
+// 그대로 붙여 넣을 수 있는 한 줄. 조사는 이름 끝의 문장 부호를 뺀 글자에 맞춘다(스팟 잇! → 을).
+export function paradoxQuote(name, week) {
+  if (!hasParadox(name)) return '';
+  const { label, mentions_4w: mentions } = name;
+  const domains = sourceDomainCount(name);
+  const spoken = label.replace(/[^\p{L}\p{N}]+$/u, '');
+  const source = [
+    domains >= 1 && `인용 도메인 ${domains}곳`, SOURCE_LABEL, formatWeek(week),
+  ].filter(Boolean).join(' · ');
+  return `AI는 ${label}${eul(spoken)} ${mentions}번 말했는데, 한국어 위키백과는 0줄이다. ${source}`.replace(/\s+/g, ' ');
 }
 
 // 횟수는 4주 합계, 인용 페이지는 한 주의 값이라 기간을 나눠 적는다.
