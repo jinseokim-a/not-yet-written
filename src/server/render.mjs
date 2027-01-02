@@ -4,7 +4,7 @@ import { THRESHOLDS } from '../../config/thresholds.mjs';
 import { escapeHtml, formatKst, formatKstFull, formatWeek, toISODateKST, eun } from '../core/text.mjs';
 import { isBlankStatus } from '../core/match.mjs';
 import { summarizeCategoryNames } from '../core/count.mjs';
-import { latestSundayKST, daysUntilNextMeasurement } from '../core/quota.mjs';
+import { latestSundayKST, daysUntilNextMeasurement, nextMeasurementStart } from '../core/quota.mjs';
 import {
   f1Sentence, f2Sentence, needsCheckNote, f3Sentence, f4Sentence, f5Sentence,
   notEnoughSourcesTitle, daysUntilText, newNamesText, filledSentence, stateCopy, fillCopy,
@@ -21,6 +21,13 @@ import {
   sourceDomainCount, sourceHostCounts, sourceTypeCounts,
 } from '../core/evidence.mjs';
 import { buildFacts, computeInsights, shareQuote } from '../core/insights.mjs';
+import {
+  cardHref, categoryByKey, fieldHref, findNameBySlug, findQuestion, nameHref, namesForField, questionHref, selectFirstScreenName,
+} from '../core/pages.mjs';
+import { studioItems, studioTotal } from '../core/studio.mjs';
+import { INSIGHTS_HEADING, pageMeta } from './meta.mjs';
+
+export { categoryByKey, findNameBySlug, findQuestion, namesForField, selectFirstScreenName, studioItems };
 
 const esc = (s) => escapeHtml(s == null ? '' : String(s));
 const attr = esc;
@@ -35,10 +42,6 @@ export function defaultSiteUrl() {
   return (process.env.PUBLIC_SITE_URL || 'http://localhost:8787').replace(/\/+$/, '');
 }
 
-const nameHref = (slug) => `/n/${encodeURIComponent(slug)}`;
-const fieldHref = (key) => `/f/${encodeURIComponent(key)}`;
-const questionHref = (slug) => `/q/${encodeURIComponent(slug)}`;
-const cardHref = (slug) => `/card/${encodeURIComponent(slug)}.svg`;
 const FEED_LINK = '<a href="/feed.xml">주간 빈칸 피드(RSS)</a>';
 const GENRANK_VIEW = 'GenRank.com에서 보기';
 const nameSourceLink = (slug) => extLink(genrankEntityUrl(slug), GENRANK_VIEW);
@@ -74,29 +77,7 @@ const renderLedger = (rows, { cls = 'ledger', label = '' } = {}) => (
     .join('')}</dl>`
 );
 
-export function namesForField(snapshot, key) {
-  const cat = snapshot.categories.find((c) => c.key === key);
-  if (!cat) return [];
-  return (cat.name_ids || []).map((id) => snapshot.names[id]).filter(Boolean);
-}
-
 const newNamesOf = (snapshot) => (snapshot.new_name_ids || []).map((id) => snapshot.names[id]).filter(Boolean);
-
-export function categoryByKey(snapshot, key) {
-  return snapshot.categories.find((c) => c.key === key) || null;
-}
-
-export function findNameBySlug(snapshot, slug) {
-  const names = snapshot.names || {};
-  for (const id of Object.keys(names)) {
-    if (names[id].slug === slug) return names[id];
-  }
-  return null;
-}
-
-export function findQuestion(snapshot, slug) {
-  return snapshot.questions?.[slug] || null;
-}
 
 export function isFilledName(name) {
   const st = name?.wiki?.status;
@@ -114,33 +95,6 @@ export function pageState(snapshot, now = new Date()) {
   const quotaExhausted = refreshStatus === 'quota_exhausted';
   const nextDays = daysUntilNextMeasurement(now);
   return { fixture, stale, genrankError, quotaExhausted, nextDays, week, latestSunday, refreshStatus };
-}
-
-export function selectFirstScreenName(snapshot, fieldKey, { afterSlug = null } = {}) {
-  const names = namesForField(snapshot, fieldKey);
-  if (!names.length) return null;
-  const eligible = (n) => isBlankStatus(n.wiki?.status)
-    && (n.mentions_4w || 0) >= THRESHOLDS.FIRST_SCREEN_MIN_M
-    && sourceDomainCount(n) >= THRESHOLDS.MIN_SOURCE_DOMAINS;
-  const eligibleNames = names.filter(eligible);
-  if (!eligibleNames.length) return null;
-
-  let pool = eligibleNames;
-  if (afterSlug) {
-    const pos = names.findIndex((n) => n.slug === afterSlug);
-    if (pos >= 0) {
-      for (let step = 1; step <= names.length; step += 1) {
-        const n = names[(pos + step) % names.length];
-        if (eligible(n)) {
-          pool = [n, ...eligibleNames.filter((x) => x.slug !== n.slug)];
-          break;
-        }
-      }
-    }
-  }
-  const hand = pool.find((n) => n.wiki?.checked_by_hand);
-  if (hand) return { name: hand, autoChecked: false };
-  return { name: pool[0], autoChecked: true };
 }
 
 function renderBanners(snapshot, state) {
@@ -174,14 +128,34 @@ function renderFooter(env = process.env) {
   return `<footer class="foot"><div class="foot-in">
 <p class="source"><a href="https://www.genrank.com" target="_blank" rel="noopener noreferrer">출처: GenRank.com</a></p>
 <p class="disclaimer">${esc(SOURCE_DISCLAIMER)}</p>
-<nav class="foot-nav" aria-label="안내"><a href="/insights">이번 주 3가지 발견</a> · <a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a> · ${FEED_LINK}${repoLink}</nav>
+<nav class="foot-nav" aria-label="안내"><a href="/insights">이번 주 3가지 발견</a> · <a href="/studio">빈칸 스튜디오</a> · <a href="/f">분야 12개</a> · <a href="/about">이 서비스에 대하여</a> · <a href="/status">상태</a> · ${FEED_LINK}${repoLink}</nav>
 </div></footer>`;
 }
 
+// 기다림·빈 결과·실패 문구를 브라우저 스크립트(app.js의 ST)에 넘긴다. 문구의 원본은 core/copy.mjs 하나다.
+const STATE_DATA = {
+  rechecking: stateCopy.rechecking.text,
+  recheckSlow: stateCopy.recheckSlow.text,
+  recheckCaution: stateCopy.recheckCaution.text,
+  recheckOk: stateCopy.recheckNone.text,
+  recheckFailed: stateCopy.recheckFailed.text,
+  recheckExists: stateCopy.recheckExists.text,
+  findEmpty: stateCopy.findEmpty.text,
+  findError: stateCopy.findError.text,
+  studioEmpty: stateCopy.studioEmpty.text,
+  draftEmpty: stateCopy.draftEmpty.text,
+  slow: stateCopy.slow.text,
+  empty: stateCopy.empty.text,
+};
+
+// 주소가 있는 화면은 pageMeta()가 만든 meta를 넘긴다. 404·500은 낱개 값을 그대로 넘긴다.
 export function renderLayout({
-  title, description, canonical, ogImage, ogTitle, jsonLd, snapshot, now = new Date(),
-  siteUrl = defaultSiteUrl(), activeField = null, body, bodyClass = '', banners = [],
+  meta = null, snapshot, now = new Date(), siteUrl = defaultSiteUrl(), activeField = null, body,
+  bodyClass = '', banners = [], ...single
 }) {
+  const {
+    title, description, canonical, ogImage, ogImageAlt, ogTitle, ogType = 'website', jsonLd,
+  } = meta || single;
   const state = pageState(snapshot, now);
   const week = snapshot.edition?.week_start || '';
   const allBanners = [...renderBanners(snapshot, state), ...banners];
@@ -198,8 +172,8 @@ export function renderLayout({
 <meta property="og:title" content="${attr(ogTitle || title)}">
 <meta property="og:description" content="${attr(description)}">
 <meta property="og:image" content="${attr(image)}">
-<meta property="og:url" content="${attr(canonical)}">
-<meta property="og:type" content="website">
+${ogImageAlt ? `<meta property="og:image:alt" content="${attr(ogImageAlt)}">\n` : ''}<meta property="og:url" content="${attr(canonical)}">
+<meta property="og:type" content="${attr(ogType)}">
 <meta property="og:site_name" content="${esc(SITE_NAME)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${attr(ogTitle || title)}">
@@ -208,6 +182,7 @@ export function renderLayout({
 <link rel="alternate" type="application/rss+xml" title="아직 없는 문서 — 주간 빈칸" href="/feed.xml">
 <link rel="stylesheet" href="/static/styles.css?v=${esc(week)}">
 ${ld}
+<script id="state-data" type="application/json">${safeJson(STATE_DATA)}</script>
 <script src="/static/app.js?v=${esc(week)}" defer></script>
 </head>
 <body class="${attr(bodyClass)}">
@@ -493,27 +468,6 @@ ${newLine}
 </aside>`;
 }
 
-function siteJsonLd(siteUrl) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: SITE_NAME,
-    url: siteUrl,
-    description: LOGLINE,
-    inLanguage: 'ko',
-  };
-}
-
-function breadcrumbJsonLd(items) {
-  return {
-    '@context': 'https://schema.org',
-    '@type': 'BreadcrumbList',
-    itemListElement: items.map((it, i) => ({
-      '@type': 'ListItem', position: i + 1, name: it.name, item: it.url,
-    })),
-  };
-}
-
 // 스크립트가 없으면 GET /f로 넘어가 분야 목록이 열린다.
 const renderFind = () => `<form class="find" role="search" action="/f" method="get">
 <label class="find-label" for="find-q">이름·질문 찾기</label>
@@ -522,8 +476,8 @@ const renderFind = () => `<form class="find" role="search" action="/f" method="g
 <ul id="find-results" class="find-results" hidden></ul>
 </form>`;
 
-const renderWeekStrip = ({ week, newCount }) => (
-  `<p class="week-strip"><span class="week-tag">${esc(week)} 주 측정</span> · 매주 월요일 새 측정 주 갱신 · 이번 주 새로 뜬 빈칸 <a href="/insights#new">${newCount}개</a> · <a href="/feed.xml">RSS 구독</a> · <a href="/insights">3가지 발견</a><span id="resume-prep" class="resume-prep" hidden></span></p>`
+const renderWeekStrip = ({ week, newCount, siteUrl }) => (
+  `<p class="week-strip"><span class="week-tag">${esc(week)} 주 측정</span> · 매주 월요일 새 측정 주 갱신 · 이번 주 새로 뜬 빈칸 <a href="/insights#new">${newCount}개</a> · <a href="/feed.xml">RSS 구독</a> · <button type="button" class="link-button" data-copy-text="${attr(`${siteUrl}/feed.xml`)}" data-copy-label="RSS 주소">RSS 주소 복사</button> · <a href="/insights">3가지 발견</a> · <a href="/studio">빈칸 스튜디오에서 골라 보기</a><span id="resume-prep" class="resume-prep" hidden></span></p>`
 );
 
 const renderCopyQuoteButton = (quote) => (
@@ -542,6 +496,27 @@ function renderInsightCard(snapshot, week) {
 <p class="insight-links"><a href="/insights">3가지 발견과 근거 전체 보기</a> · ${renderCopyQuoteButton(quote)} · <a href="/insights/report.svg">한 장 요약 SVG</a></p>
 </section>`;
 }
+
+// 내 편집 수첩: 지난 방문 요약과 관심 분야. 값은 브라우저에만 있으므로 빈 자리와 견줄 목록만 보낸다.
+function renderNotebook({ week, newNames }) {
+  const visit = {
+    week, newNames: newNames.map((n) => ({ slug: n.slug, label: n.label })).slice(0, 60), totalNew: newNames.length,
+  };
+  return `<section class="revisit" id="revisit" aria-labelledby="revisit-title" hidden>
+<h2 id="revisit-title">지난 방문 이후</h2>
+<p id="revisit-text" class="revisit-text"></p>
+</section>
+<script id="revisit-data" type="application/json">${safeJson(visit)}</script>
+<section class="my-fields" id="my-fields" aria-labelledby="my-fields-title" hidden>
+<h2 id="my-fields-title">내 관심 분야</h2>
+<ul class="my-fields-list" id="my-fields-list"></ul>
+</section>
+<script id="fields-data" type="application/json">${safeJson(FIELDS.map((f) => ({ key: f.key, name: f.name })))}</script>`;
+}
+
+const renderInterestToggle = (key, text) => (
+  `<button type="button" class="interest-toggle" data-field="${attr(key)}" aria-pressed="false">${esc(text)}</button>`
+);
 
 export function renderHomePage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
   const state = pageState(snapshot, now);
@@ -578,7 +553,7 @@ ${otherFields.length ? `<ul class="links">${otherFields.map((x) => `<li><a href=
 <div class="frontpage-main">
 <p class="tagline">AI는 부르는데<br>백과사전에는 없는 이름</p>
 <p class="lead lead-home">AI 답변에는 나오는데 위키백과에는 없는 이름을 찾아, 첫 문서 쓸 준비물을 만든다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
-${renderWeekStrip(computeInsights(snapshot))}
+${renderWeekStrip({ ...computeInsights(snapshot), siteUrl })}
 ${renderFind()}
 ${renderChips(null, { home: true })}
 ${sheet}
@@ -586,24 +561,20 @@ ${renderInsightCard(snapshot, week)}
 <section class="news" aria-label="이번 주 소식">
 ${newBlock}
 <p class="news-line">${esc(filledLine)}</p>
-<p class="news-line">${esc(daysUntilText(state.nextDays))}</p>
+<p class="news-line countdown" id="next-measure" data-next="${attr(nextMeasurementStart(now).toISOString())}">${esc(daysUntilText(state.nextDays))}<span id="next-measure-when" class="muted"></span></p>
 <p class="hint">결과는 측정이 끝난 뒤 평일에 반영된다.</p>
 ${state.fixture && state.stale ? `<p class="hint">${esc(fillCopy(stateCopy.stale.text, { week }))} <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 최신 상태 보기</a></p>` : ''}
 </section>
+${renderNotebook({ week, newNames })}
 </div>
 ${renderEvidencePanels({ snapshot, name: pick?.name, fieldKey, week, nextDays: state.nextDays })}
 </div>`;
 
-  const title = `${SITE_NAME} — AI는 부르는데 백과사전에는 없는 이름`;
-  const description = `${LOGLINE} 출처: GenRank.com`;
-  const ogImage = pick
-    ? `${siteUrl}/og/n/${encodeURIComponent(pick.name.slug)}.svg?v=${week}`
-    : `${siteUrl}/og/f/${fieldKey}.svg?v=${week}`;
+  const meta = pageMeta('home', snapshot, { siteUrl, now, name: pick?.name ?? null });
   const html = renderLayout({
-    title, description, canonical: `${siteUrl}/`, ogImage, jsonLd: siteJsonLd(siteUrl),
-    snapshot, now, siteUrl, activeField: fieldKey, body, bodyClass: 'page-home',
+    meta, snapshot, now, siteUrl, activeField: fieldKey, body, bodyClass: 'page-home',
   });
-  return { status: 200, html, title, description };
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 function renderFieldEmpty(snapshot, field, fieldKey) {
@@ -644,6 +615,7 @@ export function renderFieldPage({ snapshot, fieldKey, afterSlug = null, now = ne
 
   const fieldHead = `<div class="field-head">
 <p class="eyebrow">${esc(field.name)}</p>
+${renderInterestToggle(fieldKey, '관심 분야로 담기')}
 <p class="conclusion conclusion-field">${esc(f2Sentence({ total, blank: blankCount }))}</p>
 ${summary.needsCheck >= 1 ? `<p class="hint">${esc(needsCheckNote(summary.needsCheck))}</p>` : ''}
 ${K != null && K >= 1 ? `<p class="ev ev-genrank">${esc(f3Sentence({ k: K }))} 한 주 기준 · ${esc(week)} 주 측정 · <a href="${attr(genrankCategoryUrl(fieldKey))}" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a></p>` : ''}
@@ -689,27 +661,11 @@ ${newBlock}
 ${renderEvidencePanels({ snapshot, name: pick?.name, fieldKey, week, nextDays: state.nextDays })}
 </div>`;
 
-  const title = `${field.name}에서 아직 문서가 없는 이름 — ${SITE_NAME}`;
-  const description = `${field.name}의 이름 ${total}개를 한국어 위키백과와 대조했다. 문서가 없는 이름은 ${blankCount}개다. ${week} 주 측정. 출처: GenRank.com`;
-  const canonical = `${siteUrl}${fieldHref(fieldKey)}`;
-  const ogImage = `${siteUrl}/og/f/${encodeURIComponent(fieldKey)}.svg?v=${week}`;
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'CollectionPage',
-    name: title,
-    description,
-    url: canonical,
-    isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: siteUrl },
-  };
-  const crumbs = breadcrumbJsonLd([
-    { name: SITE_NAME, url: `${siteUrl}/` },
-    { name: field.name, url: canonical },
-  ]);
+  const meta = pageMeta('field', snapshot, { siteUrl, now, fieldKey });
   const html = renderLayout({
-    title, description, canonical, ogImage, jsonLd: [jsonLd, crumbs], snapshot, now, siteUrl,
-    activeField: fieldKey, body, bodyClass: 'page-field',
+    meta, snapshot, now, siteUrl, activeField: fieldKey, body, bodyClass: 'page-field',
   });
-  return { status: 200, html, title, description };
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 export function renderAllFieldsPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
@@ -721,18 +677,10 @@ export function renderAllFieldsPage({ snapshot, now = new Date(), siteUrl = defa
   });
   const body = `<p class="tagline">분야 12개</p>
 <p class="lead">분야를 고르면 그 분야에서 한국어 위키백과에 문서가 없는 이름을 한 장씩 보여 준다. ${esc(week)} 주 측정.</p>
-<ul class="field-list">${items.map((it) => `<li><a class="field-link" href="${fieldHref(it.field.key)}">${esc(it.field.name)}</a><span class="field-sum">확인한 이름 ${it.total}개 중 ${it.blank}개 문서 없음${it.needsCheck >= 1 ? ` · 확인 필요 ${it.needsCheck}개` : ''} · ${fieldSourceLink(it.field.key)}</span></li>`).join('')}</ul>`;
-  const title = `분야 12개 — ${SITE_NAME}`;
-  const description = `12개 분야에서 한국어 위키백과에 문서가 없는 이름을 찾는다. ${week} 주 측정. 출처: GenRank.com`;
-  const html = renderLayout({
-    title, description, canonical: `${siteUrl}/f`, ogImage: `${siteUrl}/og/f/${DEFAULT_FIELD_KEY}.svg?v=${week}`,
-    jsonLd: {
-      '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: `${siteUrl}/f`,
-      isPartOf: { '@type': 'WebSite', name: SITE_NAME, url: siteUrl },
-    },
-    snapshot, now, siteUrl, body, bodyClass: 'page-fields',
-  });
-  return { status: 200, html, title, description };
+<ul class="field-list">${items.map((it) => `<li><a class="field-link" href="${fieldHref(it.field.key)}">${esc(it.field.name)}</a><span class="field-sum">확인한 이름 ${it.total}개 중 ${it.blank}개 문서 없음${it.needsCheck >= 1 ? ` · 확인 필요 ${it.needsCheck}개` : ''} · ${fieldSourceLink(it.field.key)}</span>${renderInterestToggle(it.field.key, '관심 분야')}</li>`).join('')}</ul>`;
+  const meta = pageMeta('allFields', snapshot, { siteUrl, now });
+  const html = renderLayout({ meta, snapshot, now, siteUrl, body, bodyClass: 'page-fields' });
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 const evidenceItem = ({ label, href, external }) => (
@@ -784,7 +732,6 @@ export function renderInsightsPage({ snapshot, now = new Date(), siteUrl = defau
   const insights = computeInsights(snapshot);
   const facts = buildFacts(snapshot);
   const quote = shareQuote(snapshot);
-  const heading = '이 데이터로만 알 수 있는 3가지';
 
   const fieldsBlock = insights.fieldRates.length
     ? `<section class="insights-fields">
@@ -811,11 +758,12 @@ export function renderInsightsPage({ snapshot, now = new Date(), siteUrl = defau
   const body = `<nav class="crumbs" aria-label="위치"><a href="/">홈</a> › <span aria-current="page">이번 주 3가지 발견</span></nav>
 <article class="sheet insights-hero">
 <p class="eyebrow">${esc(week)} 주 측정 · 출처: GenRank.com</p>
-<h1 class="name name--long">${heading}</h1>
+<h1 class="name name--long">${INSIGHTS_HEADING}</h1>
 <p class="conclusion">AI는 부르는데 백과사전에는 없는 이름에서 찾은 사실이다. 숫자는 모두 저장된 ${esc(week)} 주 스냅샷에서 바로 센다.</p>
 <p class="hint"><a href="/insights/report.svg">한 장 요약(1080×1350 SVG)</a> · <a href="#share">이 리포트 알리기</a> · <a href="/">첫 화면</a></p>
 </article>
 ${renderParadoxLead(insights)}
+<p class="hint"><a href="/studio">빈칸 스튜디오에서 이름 골라 카드 만들기</a></p>
 <section class="fact-list" aria-label="발견 3가지">
 ${facts.map((f) => renderFact(f, f.id === 'fact-2' ? renderFactBars(insights) : '')).join('\n')}
 </section>
@@ -833,27 +781,106 @@ ${changes}
 <p class="hint">출처: GenRank.com · ${esc(week)} 주 측정 · 이 서비스가 스냅샷에서 센 값이다.</p>
 </section>`;
 
-  const title = `${heading} — ${SITE_NAME}`;
-  const description = `${[facts[0], facts[2]].map((f) => f.headline).join(' ')} ${week} 주 측정. 출처: GenRank.com`;
-  const canonical = `${siteUrl}/insights`;
-  const measuredAt = snapshot.edition.published_at || week;
-  const html = renderLayout({
-    title, description, canonical, ogImage: `${siteUrl}/og/insights.svg?v=${week}`,
-    jsonLd: {
-      '@context': 'https://schema.org',
-      '@type': 'Article',
-      headline: title,
-      description,
-      url: canonical,
-      inLanguage: 'ko',
-      datePublished: measuredAt,
-      dateModified: measuredAt,
-      isBasedOn: GENRANK_HOME_URL,
-    },
-    snapshot, now, siteUrl, body, bodyClass: 'page-insights',
-  });
-  return { status: 200, html, title, description };
+  const meta = pageMeta('insights', snapshot, { siteUrl, now });
+  const html = renderLayout({ meta, snapshot, now, siteUrl, body, bodyClass: 'page-insights' });
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
+
+const STUDIO_MIN_CHOICES = [1, 10, 30, 50];
+const studioFacts = (item) => `AI 답변 ${item.mentions}번 · ${item.domains == null ? '인용 도메인 확인 전' : `인용 도메인 ${item.domains}곳`}`;
+const studioDomainsAttr = (item) => (item.domains == null ? '' : String(item.domains));
+
+const renderStudioRow = (item, i) => `<li class="studio-row" data-slug="${attr(item.slug)}" data-field="${attr(item.fieldKey)}" data-mentions="${item.mentions}" data-domains="${studioDomainsAttr(item)}"><button type="button" class="studio-pick" data-slug="${attr(item.slug)}" aria-pressed="${i === 0}"><span class="studio-name">${esc(item.label)}</span><span class="studio-meta">${studioFacts(item)} · ${esc(item.fieldName)}</span></button></li>`;
+
+function renderStudioControls(items) {
+  const fields = FIELDS
+    .map((f) => ({ key: f.key, name: f.name, count: items.filter((it) => it.fieldKey === f.key).length }))
+    .filter((f) => f.count > 0);
+  const chip = (key, text, pressed) => `<button type="button" class="studio-chip" data-field="${attr(key)}" aria-pressed="${pressed}">${esc(text)}</button>`;
+  return `<section class="studio-controls" aria-label="고르기 조건">
+<nav class="studio-fields" aria-label="분야 거르기">${chip('all', `전체 ${items.length}`, true)}${fields.map((f) => chip(f.key, `${f.name} ${f.count}`, false)).join('')}</nav>
+<p class="studio-selects"><span class="studio-select"><label for="studio-sort">정렬</label><select id="studio-sort"><option value="mentions">AI 답변 많은 순</option><option value="domains">인용 도메인 많은 순</option><option value="label">이름순</option></select></span>
+<span class="studio-select"><label for="studio-min">최소 답변</label><select id="studio-min">${STUDIO_MIN_CHOICES.map((n) => `<option value="${n}">${n}번 이상</option>`).join('')}</select></span></p>
+</section>`;
+}
+
+function renderStudioPreview(item, week) {
+  const href = attr(cardHref(item.slug));
+  return `<aside class="studio-preview" id="studio-preview" aria-label="고른 이름의 빈칸 카드">
+<figure class="studio-card"><img id="studio-card-img" src="${href}" width="1080" height="1350" loading="lazy" alt="${attr(`${item.label} 빈칸 카드 — ${studioFacts(item)} · 한국어 위키백과 문서 없음`)}"></figure>
+<p class="share-quote studio-quote" id="studio-quote">${esc(item.quote)}</p>
+<div class="studio-actions">
+<button type="button" class="primary link-button" id="studio-copy" data-copy-quote data-quote="${attr(item.quote)}">한 줄 인용 복사</button>
+<a class="secondary" id="studio-download" href="${href}" download="${attr(`${item.label}-빈칸카드.svg`)}">빈칸 카드 내려받기 · 1080×1350 SVG</a>
+<a class="secondary" id="studio-open" href="${attr(nameHref(item.slug))}">이 이름 문서 준비하기</a>
+</div>
+<p class="hint" id="studio-source">측정 주 ${esc(week)} · <a id="studio-genrank" href="${attr(item.source)}" target="_blank" rel="noopener noreferrer">${GENRANK_VIEW}</a> · <a id="studio-field" href="${attr(fieldHref(item.fieldKey))}">${esc(item.fieldName)} 분야</a></p>
+</aside>`;
+}
+
+// 빈칸 스튜디오: 목록과 첫 이름의 카드는 서버가 그리고, 거르기와 고르기는 app.js의 initStudio가 맡는다.
+export function renderStudioPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
+  const week = snapshot.edition.week_start;
+  const items = studioItems(snapshot);
+  const total = studioTotal(snapshot);
+  const { topBlank } = computeInsights(snapshot);
+  const emptyNote = `<p class="state" id="studio-empty" data-state="empty"${items.length ? ' hidden' : ''}>${esc(stateCopy.studioEmpty.text)}</p>`;
+  const limitNote = total > items.length
+    ? `<p class="hint">답변에 나온 빈 문서 ${total}개 가운데 많이 불린 ${items.length}개를 담았다.</p>`
+    : '';
+  const picker = items.length
+    ? `<div class="studio-body">
+<div class="studio-side">
+<ul class="studio-list" id="studio-list">
+${items.map(renderStudioRow).join('\n')}
+</ul>
+${emptyNote}
+${limitNote}
+</div>
+${renderStudioPreview(items[0], week)}
+</div>
+<script id="studio-data" type="application/json">${safeJson({ week, siteUrl, items })}</script>`
+    : emptyNote;
+
+  const body = `<div class="frontpage studio-page" id="studio">
+<p class="eyebrow">빈칸 스튜디오</p>
+<h1 class="studio-title">AI는 부르는데 문서는 없는 이름을 골라 카드로 만든다</h1>
+<p class="lead">분야와 답변 횟수로 추린 빈 문서를 고르면 그 이름의 빈칸 카드·한 줄 인용·원문 링크가 바로 바뀐다. <span class="lead-meta">${esc(week)} 주 측정 · 출처: GenRank.com</span></p>
+${renderParadoxLead({ topBlank })}
+${items.length ? renderStudioControls(items) : ''}
+<p class="studio-count" id="studio-count" role="status">빈 문서 ${items.length}개</p>
+${picker}
+</div>`;
+  const meta = pageMeta('studio', snapshot, { siteUrl, now });
+  const html = renderLayout({ meta, snapshot, now, siteUrl, body, bodyClass: 'page-studio' });
+  return { status: 200, html, title: meta.title, description: meta.description };
+}
+
+const CHECK_STEPS = [
+  ['verify', '위키백과에서 문서가 없는지 직접 확인했다'],
+  ['read', '출처를 읽고 쓸 것만 골랐다'],
+  ['copy', '뼈대나 첫 문단 초안을 복사했다'],
+  ['edit', '편집 창에 붙여 넣고 임시 저장했다'],
+];
+
+const renderChecklist = (name) => `<section class="edit-checklist" id="edit-checklist" data-slug="${attr(name.slug)}" data-label="${attr(name.label)}" aria-labelledby="checklist-title">
+<h3 id="checklist-title">내 편집 체크리스트</h3>
+<p class="checklist-progress-line"><progress id="checklist-progress" max="${CHECK_STEPS.length}" value="0" aria-labelledby="checklist-title">0/${CHECK_STEPS.length}</progress> <span id="checklist-progress-text">0/${CHECK_STEPS.length} · 0%</span></p>
+<ul class="checklist-steps">
+${CHECK_STEPS.map(([step, text]) => `<li><label><input type="checkbox" class="check-step" data-step="${step}"> ${esc(text)}</label></li>`).join('\n')}
+</ul>
+<p class="hint">체크 상태는 이 브라우저에만 저장된다.</p>
+</section>`;
+
+// 초안 글자는 브라우저가 체크한 출처로 채운다. 서버는 빈 상태 안내만 적는다.
+const DRAFT_BUILDER = `<section class="draft-builder" id="draft-builder" aria-labelledby="draft-title">
+<h3 id="draft-title">첫 문단·각주 초안 빌더</h3>
+<p class="hint">체크한 출처만으로 첫 문단과 각주를 위키 문법으로 조립한다. 정의 문장은 직접 쓴다.</p>
+<p class="draft-status" id="draft-status" role="status">체크한 출처 0개 · 각주 0개</p>
+<pre id="draft-preview" class="draft-preview" tabindex="0" data-state="empty">${esc(stateCopy.draftEmpty.text)}</pre>
+<p class="draft-actions"><button type="button" id="copy-draft" class="secondary">첫 문단·각주 초안 복사</button></p>
+<p id="draft-copy-status" class="sr-status" aria-live="polite"></p>
+</section>`;
 
 function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
   const label = name.label;
@@ -869,7 +896,10 @@ function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
     const qLink = hasQuestionPage(snapshot, s.question_slug)
       ? ` · <a href="${questionHref(s.question_slug)}">이 질문의 빈 문서</a>`
       : '';
-    return `<li><label class="source"><input type="checkbox" class="src-cb" data-url="${attr(s.url)}" data-title="${attr(s.title || '')}"><span class="src-body"><span class="src-title">${esc(title)}</span><span class="src-meta">${esc(s.domain)} · ${esc(week)} 주 측정 · <a href="${attr(genrankQuestionUrl(s.question_slug))}" target="_blank" rel="noopener noreferrer">GenRank.com 질문 원문 보기</a>${qLink}</span></span></label></li>`;
+    const original = s.question_slug
+      ? ` · ${extLink(genrankQuestionUrl(s.question_slug), 'GenRank.com 질문 원문 보기')}`
+      : '';
+    return `<li><label class="source"><input type="checkbox" class="src-cb" data-url="${attr(s.url)}" data-title="${attr(s.title || '')}"><span class="src-body"><span class="src-title">${esc(title)}</span><span class="src-meta">${esc(s.domain)} · ${esc(week)} 주 측정${original}${qLink}</span></span></label></li>`;
   }).join('');
 
   let sourcesBlock;
@@ -921,7 +951,8 @@ function renderPrepSection({ snapshot, name, field, siteUrl, now }) {
     skeletonBlock = `<details class="skeleton-view"><summary>뼈대 보기</summary><pre id="skeleton-text" tabindex="0">${esc(initialSkeleton)}</pre></details>
 <p id="copy-fallback-hint" class="hint" hidden>길게 눌러 전체를 복사한다.</p>
 <textarea id="copy-fallback" class="copy-fallback" readonly hidden aria-label="복사할 위키 문법 뼈대"></textarea>
-<script id="skeleton-data" type="application/json">${safeJson(data)}</script>`;
+<script id="skeleton-data" type="application/json">${safeJson(data)}</script>
+${DRAFT_BUILDER}`;
   } else {
     actionsBlock = `<p class="state state-caution">${esc(notEnoughSourcesTitle())}</p>
 <p class="hint">출처 후보가 서로 다른 도메인 ${esc(D)}곳뿐이다. 이 서비스는 2곳 이상을 기준으로 삼는다.</p>
@@ -952,6 +983,7 @@ ${name.wiki?.backlinks >= 1 ? `<p class="ev">${esc(f5Sentence({ r: name.wiki.bac
 <h2 id="prep-title">문서 준비지</h2>
 <p id="recheck" class="recheck" role="status" aria-live="polite">위키백과를 다시 확인하는 중</p>
 <p class="hint" id="recheck-last">${esc(formatKst(name.wiki.checked_at))}에 마지막으로 확인했다.</p>
+${renderChecklist(name)}
 ${f4}
 ${citedBlock}
 ${sinceBlock}
@@ -991,41 +1023,11 @@ ${sheet}
 ${prep}
 ${otherBlock}`;
 
-  const status = name.wiki?.status;
-  const blank = isBlankStatus(status);
-  const D = sourceDomainCount(name);
-  const title = `${name.label} — ${SITE_NAME}`;
-  let description;
-  if (blank) {
-    description = `${name.label}${eun(name.label)} 최근 4주 AI 답변에 ${name.mentions_4w}번 나왔지만 한국어 위키백과에는 문서가 없다. 출처 후보 ${D}곳과 문단 뼈대를 준비했다. 출처: GenRank.com`;
-  } else if (status === 'exists' || status === 'redirect' || status === 'disambiguation') {
-    description = `${name.label}${eun(name.label)} 최근 4주 AI 답변에 ${name.mentions_4w}번 나왔다. 한국어 위키백과에 문서가 있다. 출처: GenRank.com`;
-  } else {
-    description = `${name.label}${eun(name.label)} 최근 4주 AI 답변에 ${name.mentions_4w}번 나왔다. 한국어 위키백과 문서 유무를 확인 중이다. 출처: GenRank.com`;
-  }
-  const canonical = `${siteUrl}${nameHref(name.slug)}`;
-  const ogImage = `${siteUrl}/og/n/${encodeURIComponent(name.slug)}.svg?v=${week}`;
-  const pageLd = {
-    '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    name: title,
-    description,
-    url: canonical,
-    inLanguage: 'ko',
-    about: { '@type': 'Thing', name: name.label },
-    isBasedOn: genrankEntityUrl(name.slug),
-    dateModified: snapshot.edition.published_at || snapshot.edition.week_start,
-  };
-  const crumbLd = breadcrumbJsonLd([
-    { name: SITE_NAME, url: `${siteUrl}/` },
-    { name: field.name, url: `${siteUrl}${fieldHref(fieldKey)}` },
-    { name: name.label, url: canonical },
-  ]);
+  const meta = pageMeta('name', snapshot, { siteUrl, now, name });
   const html = renderLayout({
-    title, description, canonical, ogImage, jsonLd: [pageLd, crumbLd], snapshot, now, siteUrl,
-    activeField: fieldKey, body, bodyClass: 'page-name',
+    meta, snapshot, now, siteUrl, activeField: fieldKey, body, bodyClass: 'page-name',
   });
-  return { status: 200, html, title, description };
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 export function renderQuestionPage({ snapshot, slug, now = new Date(), siteUrl = defaultSiteUrl() }) {
@@ -1056,30 +1058,11 @@ ${src}
 ${items}
 <p><a class="secondary" href="${fieldHref(fieldKey)}">${esc(field.name)} 분야 전체 보기</a></p>`;
 
-  const title = `"${q.text}"의 답에 나온, 문서 없는 이름`;
-  const description = '이 질문의 AI 답변에 나온 이름 가운데 한국어 위키백과에 문서가 없는 것과, 그 답변이 인용한 페이지를 모았다. 출처: GenRank.com';
-  const canonical = `${siteUrl}${questionHref(slug)}`;
-  const ogImage = `${siteUrl}/og/q/${encodeURIComponent(slug)}.svg?v=${week}`;
-  const pageLd = {
-    '@context': 'https://schema.org',
-    '@type': 'WebPage',
-    name: title,
-    description,
-    url: canonical,
-    inLanguage: 'ko',
-    about: q.text,
-    isBasedOn: genrankQuestionUrl(slug),
-  };
-  const crumbLd = breadcrumbJsonLd([
-    { name: SITE_NAME, url: `${siteUrl}/` },
-    { name: field.name, url: `${siteUrl}${fieldHref(fieldKey)}` },
-    { name: q.text, url: canonical },
-  ]);
+  const meta = pageMeta('question', snapshot, { siteUrl, now, question: q });
   const html = renderLayout({
-    title, description, canonical, ogImage, jsonLd: [pageLd, crumbLd], snapshot, now, siteUrl,
-    activeField: fieldKey, body, bodyClass: 'page-question',
+    meta, snapshot, now, siteUrl, activeField: fieldKey, body, bodyClass: 'page-question',
   });
-  return { status: 200, html, title, description };
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
@@ -1134,7 +1117,7 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <p>모든 화면과 공유 그림에 <strong>출처: GenRank.com</strong>을 적는다. 이 서비스는 GenRank.com 또는 위키미디어 재단이 만들거나 보증한 서비스가 아니다. GenRank.com 데이터는 API v2 실응답만 쓰고, 지수 561개 분야 중 12개 분야의 상위 이름만 다룬다. 답변 원문(response_text)은 읽지도 저장하지도 않으며, GenRank.com 전체 데이터의 내려받기나 공개 API를 두지 않는다. AI 답변에 나온 횟수는 품질이나 판매 순위가 아니고, 문서를 만들 근거도 되지 않는다. 첫 화면의 찾기 상자는 화면에 이미 나오는 이름·분야·횟수·질문만 담은 색인(<code>/data/search.json</code>)을 읽는다. 이용 조건: <a href="https://www.genrank.com/terms#data-license" target="_blank" rel="noopener noreferrer">GenRank.com 약관</a> · <a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener noreferrer">API 문서</a> · <a href="https://www.genrank.com/data" target="_blank" rel="noopener noreferrer">데이터 안내</a></p>
 
 <h2>개인정보</h2>
-<p>로그인·회원가입이 없고, 이 서비스의 코드가 만드는 쿠키가 없으며, 분석 도구와 제3자 스크립트·글꼴을 쓰지 않는다. 마지막으로 고른 분야와 준비 중 목록은 브라우저의 <code>localStorage</code>에만 저장되고 서버로 보내지 않는다. 준비 중 목록은 화면 위쪽에서 한 번에 지울 수 있다. 준비 시점의 위키백과 재확인 요청에는 이름의 slug만 보내고, 서버가 제목만 위키백과에 묻는다. 접속 처리 과정에서 호스팅 사업자(Cloudflare)가 IP 주소를 다룬다. 위키백과 편집 창을 연 뒤의 계정·IP 처리는 위키백과 정책을 따른다.</p>
+<p>로그인·회원가입이 없고, 이 서비스의 코드가 만드는 쿠키가 없으며, 분석 도구와 제3자 스크립트·글꼴을 쓰지 않는다. 마지막으로 고른 분야, 준비 중 목록, 편집 체크리스트, 관심 분야, 지난 방문 시각과 그때 본 새 이름은 브라우저의 <code>localStorage</code>에만 저장되고 서버로 보내지 않는다. 준비 중 목록은 화면 위쪽에서 한 번에 지울 수 있다. 준비 시점의 위키백과 재확인 요청에는 이름의 slug만 보내고, 서버가 제목만 위키백과에 묻는다. 접속 처리 과정에서 호스팅 사업자(Cloudflare)가 IP 주소를 다룬다. 위키백과 편집 창을 연 뒤의 계정·IP 처리는 위키백과 정책을 따른다.</p>
 
 <h2>제3자 데이터와 자산</h2>
 <table class="data-table">
@@ -1152,14 +1135,9 @@ export function renderAboutPage({ snapshot, now = new Date(), siteUrl = defaultS
 <h2>만든 방법</h2>
 <p>AI 코딩 도구: Claude (Anthropic) — Claude Code <code>claude-opus-5-6</code> (effort: high). 사용 부위: 기획·요구사항 정리, PRD 작성, 코드 초안·리팩터링, 테스트 작성, 문서·문구 교정. 서비스 안에서는 언어 모델을 호출하지 않으며 문서 본문을 생성하지 않는다. GenRank.com 데이터는 API v2 실응답만 사용하고 수치를 가공하지 않았다. 화면의 횟수는 원시 mentions의 단순 합이며 가중치를 곱하지 않았다. 문서 유무 대조와 도메인 수는 이 서비스의 계산이다. 2차 개선에서 화면에 인용 도메인·페이지·질문·대조 시각을 바로 보이게 하고, 분야·질문·이름마다 GenRank.com 원문 링크를 달았다. 만든 사람: 김진서.</p>
 </article>`;
-  const title = `이 서비스에 대하여 — ${SITE_NAME}`;
-  const description = '아직 없는 문서가 이름과 횟수를 계산하는 방법, 문서 유무 판정 규칙, 출처와 개인정보 처리. 출처: GenRank.com';
-  const html = renderLayout({
-    title, description, canonical: `${siteUrl}/about`, ogImage: `${siteUrl}/og/f/${DEFAULT_FIELD_KEY}.svg?v=${week}`,
-    jsonLd: { '@context': 'https://schema.org', '@type': 'AboutPage', name: title, url: `${siteUrl}/about` },
-    snapshot, now, siteUrl, body, bodyClass: 'page-about',
-  });
-  return { status: 200, html, title, description };
+  const meta = pageMeta('about', snapshot, { siteUrl, now });
+  const html = renderLayout({ meta, snapshot, now, siteUrl, body, bodyClass: 'page-about' });
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 export function renderStatusPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl(), envInfo = {}, refreshLog = [] }) {
@@ -1195,13 +1173,9 @@ export function renderStatusPage({ snapshot, now = new Date(), siteUrl = default
 ${logRows ? `<table class="status-table"><thead><tr><th>시각</th><th>결과</th><th>주</th><th>호출</th><th>코드</th></tr></thead><tbody>${logRows}</tbody></table>` : '<p class="hint">아직 기록이 없다.</p>'}
 <p class="hint">GenRank.com 최신 상태: <a href="https://www.genrank.com/ko-kr" target="_blank" rel="noopener noreferrer">GenRank.com에서 보기</a> · <a href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener noreferrer">API 문서</a></p>`;
 
-  const title = `상태 — ${SITE_NAME}`;
-  const description = '아직 없는 문서의 측정 주, 마지막 갱신, 위키백과 대조 시각을 공개한다. 출처: GenRank.com';
-  const html = renderLayout({
-    title, description, canonical: `${siteUrl}/status`, ogImage: `${siteUrl}/og/f/${DEFAULT_FIELD_KEY}.svg?v=${week}`,
-    snapshot, now, siteUrl, body, bodyClass: 'page-status',
-  });
-  return { status: 200, html, title, description };
+  const meta = pageMeta('status', snapshot, { siteUrl, now });
+  const html = renderLayout({ meta, snapshot, now, siteUrl, body, bodyClass: 'page-status' });
+  return { status: 200, html, title: meta.title, description: meta.description };
 }
 
 export function renderNotFoundPage({ snapshot, now = new Date(), siteUrl = defaultSiteUrl() }) {
@@ -1251,6 +1225,7 @@ export function renderSitemap(snapshot, siteUrl = defaultSiteUrl(), now = new Da
   add(`${base}/`);
   add(`${base}/f`);
   add(`${base}/insights`);
+  add(`${base}/studio`);
   add(`${base}/about`);
   add(`${base}/feed.xml`);
   for (const f of FIELDS) add(`${base}${fieldHref(f.key)}`);
@@ -1333,6 +1308,34 @@ ${factsSvg}
 </svg>`;
 }
 
+// 이름·분야·질문에 매이지 않는 화면의 공유 그림 문구. 숫자는 스냅샷에서 센다.
+const PAGE_OG = {
+  fields: (snapshot) => ({
+    label: `분야 ${FIELDS.length}개`,
+    lines: wrapText(`${FIELDS.length}개 분야에서 한국어 위키백과에 문서가 없는 이름 ${snapshotLedger(snapshot).blank}개`, 26),
+  }),
+  studio: (snapshot) => {
+    const items = studioItems(snapshot);
+    return {
+      label: '빈칸 스튜디오',
+      lines: items.length
+        ? [`AI 답변 ${items[0].mentions}번 ↔ 한국어 위키백과 0줄`, `빈 문서 ${items.length}개 중 골라 카드로 만든다`]
+        : ['빈 문서를 골라 카드로 만든다'],
+    };
+  },
+  about: () => ({
+    label: '이 서비스에 대하여',
+    lines: wrapText('이름과 횟수를 계산하는 방법, 문서 유무 판정 규칙, 출처와 개인정보 처리', 26),
+  }),
+  status: (snapshot) => ({
+    label: '상태',
+    lines: [
+      `측정 주 ${snapshot.edition?.week_start || ''}`,
+      `문서 없는 이름 ${snapshotLedger(snapshot).blank}개 · 출처: GenRank.com`,
+    ],
+  }),
+};
+
 export function renderOgSvg(snapshot, kind, slug, { now = new Date(), siteUrl = defaultSiteUrl() } = {}) {
   if (kind === 'insights') return renderInsightsOgSvg(snapshot);
   const week = snapshot.edition?.week_start || '';
@@ -1363,6 +1366,9 @@ export function renderOgSvg(snapshot, kind, slug, { now = new Date(), siteUrl = 
     lines = wrapText(q.text, 22);
     lines = [...lines.slice(0, 2), `문서 없는 이름 ${q.blank_slugs.length}개`];
     aria = `${q.text}의 답에 나온, 문서 없는 이름`;
+  } else if (PAGE_OG[kind]) {
+    ({ label, lines } = PAGE_OG[kind](snapshot));
+    aria = `${label} — ${lines.join(' ')}`;
   } else {
     return null;
   }

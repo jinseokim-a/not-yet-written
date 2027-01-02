@@ -28,6 +28,20 @@ export function buildWikiSkeleton({ title, sections = [], sources = [], date }) 
   return `${head}${body}== 각주 ==\n{{각주}}\n\n== 참고 자료 ==\n${refs}`;
 }
 
+// 첫 문단 자리와 각주. 정의 문장은 사람이 쓰도록 자리만 두고, 읽을 수 있는 주소가 없으면 만들지 않는다.
+// 브라우저의 buildDraft(client/app.js)와 같은 결과를 낸다.
+export function buildWikiDraft({ title, sources = [], date }) {
+  const refs = sources
+    .map((source) => ({ title: source.title, url: normalizeUrl(source.url) }))
+    .filter((source) => source.url)
+    .map((source, idx) => {
+      const url = escapeWikiUrl(source.url);
+      return `<ref name="src-${idx + 1}">{{웹 인용 |url=${url} |제목=${escapeWikiText(source.title) || url} |확인날짜=${date || 'YYYY-MM-DD'}}}</ref>`;
+    });
+  if (!refs.length) return '';
+  return `'''${escapeWikiTitle(title)}'''은/는 〔첫 문장을 직접 쓴다〕.${refs.join('')}\n\n== 각주 ==\n{{각주}}\n`;
+}
+
 const WIKI = 'https://ko.wikipedia.org';
 export const GENRANK_HOME_URL = 'https://www.genrank.com/ko-kr';
 const wikiPath = (title) => encodeURIComponent(title.replace(/ /g, '_'));

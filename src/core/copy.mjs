@@ -129,6 +129,12 @@ export const stateCopy = Object.freeze({
   recheckExists: state('recheckExists', '그사이 {label} 문서가 생겼다', '{label} 문서 보기'),
   recheckFailed: state('recheckFailed', '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.', '다시 확인'),
   rechecking: state('rechecking', '위키백과를 다시 확인하는 중', ''),
+  recheckSlow: state('recheckSlow', '위키백과 응답이 늦다. {when}에는 문서가 없었다.', '출처 고르기'),
+  recheckCaution: state('recheckCaution', '동음이의 문서가 있다. 직접 확인한다.', '동음이의 문서 보기'),
+  findEmpty: state('findEmpty', '찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다.', ''),
+  findError: state('findError', '찾기 목록을 받지 못했다. 분야 칩을 눌러 본다.', ''),
+  studioEmpty: state('studioEmpty', '조건에 맞는 빈 문서가 없다. 횟수 조건을 낮춘다.', ''),
+  draftEmpty: state('draftEmpty', '출처를 하나 이상 체크하면 첫 문단에 각주가 붙는다.', ''),
 });
 
 export function fillCopy(template, values = {}) {

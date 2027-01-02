@@ -5,7 +5,7 @@ import {
   renderHomePage, renderFieldPage, renderAllFieldsPage, renderNamePage, renderQuestionPage,
   renderAboutPage, renderStatusPage, renderNotFoundPage, renderErrorPage,
   renderSitemap, renderRobots, renderOgSvg, renderBlankCardSvg, renderFeedXml, renderSearchIndex, findNameBySlug, defaultSiteUrl,
-  renderInsightsPage, renderInsightsReportSvg,
+  renderInsightsPage, renderInsightsReportSvg, renderStudioPage,
 } from './render.mjs';
 import { loadSnapshot, loadRefreshLog, DEFAULT_STORE_DIR } from './store.mjs';
 import { wikiPageUrl, wikiEditUrl, wikiSearchUrl } from '../core/skeleton.mjs';
@@ -34,6 +34,14 @@ const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+// 이름·분야·질문에 매이지 않는 화면의 공유 그림
+const PAGE_OG_KINDS = {
+  '/og/f.svg': 'fields',
+  '/og/studio.svg': 'studio',
+  '/og/about.svg': 'about',
+  '/og/status.svg': 'status',
 };
 
 function safeDecode(seg) {
@@ -174,6 +182,14 @@ export async function dispatch({
 
   // 공유 그림
   if (path.startsWith('/og/')) {
+    const pageKind = PAGE_OG_KINDS[path];
+    if (pageKind) {
+      return finalize({
+        status: 200,
+        headers: { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'public, max-age=604800' },
+        body: renderOgSvg(snapshot, pageKind, null, { now, siteUrl }),
+      });
+    }
     const m = /^\/og\/(n|f|q)\/(.+)\.svg$/.exec(path);
     if (m) {
       const kind = m[1];
@@ -190,7 +206,8 @@ export async function dispatch({
         });
       }
     }
-    return finalize(renderNotFoundPage({ snapshot, now, siteUrl }));
+    const nf = renderNotFoundPage({ snapshot, now, siteUrl });
+    return finalize({ status: 404, headers: { ...HTML_HEADERS, 'Cache-Control': 'no-store' }, body: nf.html });
   }
 
   // 빈칸 카드: 문서가 없는 이름만 있다
@@ -230,6 +247,10 @@ export async function dispatch({
     }
     if (path === '/insights') {
       const page = renderInsightsPage({ snapshot, now, siteUrl });
+      return finalize({ status: 200, headers: { ...HTML_HEADERS, 'Cache-Control': 'public, max-age=3600' }, body: page.html });
+    }
+    if (path === '/studio') {
+      const page = renderStudioPage({ snapshot, now, siteUrl });
       return finalize({ status: 200, headers: { ...HTML_HEADERS, 'Cache-Control': 'public, max-age=3600' }, body: page.html });
     }
     if (path === '/about') {

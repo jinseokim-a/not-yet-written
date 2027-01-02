@@ -58,6 +58,7 @@ async function main() {
   await emit('/insights', { html: true });
   await emit('/insights/report.svg');
   await emit('/og/insights.svg');
+  await emit('/studio', { html: true });
   await emit('/about', { html: true });
   await emit('/status', { html: true });
   for (const f of FIELDS) await emit(`/f/${encodeURIComponent(f.key)}`, { html: true });
@@ -69,6 +70,10 @@ async function main() {
     if (isBlankStatus(n.wiki?.status)) await emit(`/card/${encodeURIComponent(n.slug)}.svg`);
     slugs.push(n.slug);
   }
+  await emit('/og/f.svg');
+  await emit('/og/studio.svg');
+  await emit('/og/about.svg');
+  await emit('/og/status.svg');
   for (const f of FIELDS) await emit(`/og/f/${encodeURIComponent(f.key)}.svg`);
   for (const q of Object.values(snapshot.questions || {})) {
     if (!q || !Array.isArray(q.blank_slugs) || q.blank_slugs.length === 0) continue;

@@ -393,6 +393,38 @@ describe('skeleton', () => {
     assert.equal(out.split('\n')[0], "'''가 == 나 =='''");
   });
 
+  test('첫 문단·각주 초안: 출처 수만큼 각주를 붙이고 정의 문장은 자리만 둔다', () => {
+    const one = { url: 'https://a.example/1', title: '규칙 안내' };
+    const two = { url: 'https://b.example/2', title: '' };
+    const draft = (sources, date = '2026-12-22') => sk.buildWikiDraft({ title: '스팟 잇!', sources, date });
+    assert.equal(draft([]), '');
+    assert.equal(draft([{ url: 'javascript:alert(1)', title: '버림' }]), '', '읽을 수 있는 주소가 없으면 만들지 않는다');
+    assert.equal(draft([one]), [
+      "'''스팟 잇!'''은/는 〔첫 문장을 직접 쓴다〕.<ref name=\"src-1\">{{웹 인용 |url=https://a.example/1 |제목=규칙 안내 |확인날짜=2026-12-22}}</ref>",
+      '', '== 각주 ==', '{{각주}}', '',
+    ].join('\n'));
+    const both = draft([one, two]);
+    assert.ok(both.indexOf('<ref name="src-1">') < both.indexOf('<ref name="src-2">') && both.includes('src-2'));
+    assert.ok(both.includes('|제목=https://b.example/2 |'), '제목이 없으면 주소를 제목으로 쓴다');
+    assert.ok(sk.buildWikiDraft({ title: '가', sources: [one] }).includes('확인날짜=YYYY-MM-DD'));
+  });
+
+  test('첫 문단·각주 초안: 틀을 깨는 글자를 바꾸고 번호는 유효한 출처에만 잇는다', () => {
+    const out = sk.buildWikiDraft({
+      title: '가|나', date: '2026-12-22',
+      sources: [
+        { url: 'https://a.example/x|y}}', title: '규칙 | 안내}}' },
+        { url: 'not a url', title: '버림' },
+        { url: 'https://c.example/3', title: '셋째' },
+      ],
+    });
+    assert.ok(out.startsWith("'''가｜나'''은/는 〔첫 문장을 직접 쓴다〕."));
+    assert.ok(out.includes('|url=https://a.example/x%7Cy%7D%7D |제목=규칙 ｜ 안내｝｝ |'));
+    assert.deepEqual([...out.matchAll(/<ref name="([^"]+)">/g)].map((m) => m[1]), ['src-1', 'src-2']);
+    assert.ok(out.includes('<ref name="src-2">{{웹 인용 |url=https://c.example/3 |제목=셋째 |'));
+    assert.equal(out.includes('버림'), false);
+  });
+
   test('모든 분야의 뼈대에 본문 서술 줄이 없다', () => {
     const allowed = /^(|'''[^\n]+'''|== [^=\n]+ ==|\{\{각주\}\}|\* \[https?:\/\/\S+ [^\]\n]+\] \(확인일: \d{4}-\d{2}-\d{2}\))$/;
     for (const f of FIELDS) {
@@ -476,6 +508,12 @@ describe('copy', () => {
       recheckExists: '그사이 {label} 문서가 생겼다',
       recheckFailed: '위키백과를 확인하지 못했다. 쓰기 전에 직접 확인한다.',
       rechecking: '위키백과를 다시 확인하는 중',
+      recheckSlow: '위키백과 응답이 늦다. {when}에는 문서가 없었다.',
+      recheckCaution: '동음이의 문서가 있다. 직접 확인한다.',
+      findEmpty: '찾는 이름이 없다. 다른 이름으로 찾거나 분야 칩을 눌러 본다.',
+      findError: '찾기 목록을 받지 못했다. 분야 칩을 눌러 본다.',
+      studioEmpty: '조건에 맞는 빈 문서가 없다. 횟수 조건을 낮춘다.',
+      draftEmpty: '출처를 하나 이상 체크하면 첫 문단에 각주가 붙는다.',
     };
     assert.deepEqual(Object.fromEntries(Object.entries(copy.stateCopy).map(([k, v]) => [k, v.text])), expected);
     for (const [key, s] of Object.entries(copy.stateCopy)) {
